@@ -1,0 +1,1068 @@
+\documentclass[10pt,a4paper]{article}
+\usepackage[margin=0.56in]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{booktabs,longtable,array,tabularx,ragged2e}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{titlesec}
+\usepackage{needspace}
+\usepackage[most]{tcolorbox}
+\usepackage{xeCJK}
+\usepackage{hyperref}
+
+\setCJKmainfont[BoldFont={Hiragino Sans GB W6},ItalicFont={Hiragino Sans GB W3},AutoFakeSlant=0.18]{Hiragino Sans GB W3}
+\setCJKsansfont[BoldFont={Hiragino Sans GB W6},ItalicFont={Hiragino Sans GB W3}]{Hiragino Sans GB W3}
+\setCJKmonofont{Hiragino Sans GB W3}
+\xeCJKsetup{CJKmath=true}
+
+\definecolor{navy}{RGB}{22,58,112}
+\definecolor{slate}{RGB}{65,80,100}
+\definecolor{softblue}{RGB}{238,244,252}
+\definecolor{softamber}{RGB}{255,248,232}
+\definecolor{amberborder}{RGB}{198,125,18}
+\definecolor{softred}{RGB}{253,240,240}
+\definecolor{redborder}{RGB}{180,45,45}
+\definecolor{softgreen}{RGB}{238,248,241}
+\definecolor{greenborder}{RGB}{38,122,68}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=navy,
+  urlcolor=navy
+}
+
+% No page header; clean page number only in footer
+\pagestyle{plain}
+
+\setlist[itemize]{leftmargin=1.3em, itemsep=2.5pt, topsep=3pt}
+\setlist[enumerate]{leftmargin=1.5em, itemsep=2.5pt, topsep=3pt}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4.0pt}
+\renewcommand{\arraystretch}{1.21}
+
+\newcolumntype{L}[1]{>{\RaggedRight\arraybackslash}p{#1}}
+\newcolumntype{N}[1]{>{\raggedright\arraybackslash}p{#1}}
+\newcolumntype{Y}{>{\RaggedRight\arraybackslash}X}
+
+\titleformat{\section}
+  {\needspace{7\baselineskip}\Large\bfseries\color{navy}}
+  {}{0em}{}[\vspace{2pt}\hrule height 1.2pt\vspace{4pt}]
+\titleformat{\subsection}
+  {\needspace{4\baselineskip}\large\bfseries\color{navy}}
+  {}{0em}{}
+\titleformat{\subsubsection}
+  {\needspace{3\baselineskip}\normalsize\bfseries\color{slate}}
+  {}{0em}{}
+
+\newtcolorbox{proofbox}[1]{
+  breakable,
+  enhanced,
+  colback=softblue,
+  colframe=navy,
+  fonttitle=\bfseries\small,
+  title={#1},
+  boxrule=0.8pt,
+  arc=2pt,
+  left=6pt,right=6pt,top=5pt,bottom=5pt,
+  before skip=6pt, after skip=6pt
+}
+
+\newtcolorbox{trapbox}[1]{
+  breakable,
+  enhanced,
+  colback=softamber,
+  colframe=amberborder,
+  fonttitle=\bfseries\small,
+  title={#1},
+  boxrule=0.8pt,
+  arc=2pt,
+  left=6pt,right=6pt,top=5pt,bottom=5pt,
+  before skip=6pt, after skip=6pt
+}
+
+\newtcolorbox{alertbox}[1]{
+  breakable,
+  enhanced,
+  colback=softred,
+  colframe=redborder,
+  fonttitle=\bfseries\small,
+  title={#1},
+  boxrule=0.8pt,
+  arc=2pt,
+  left=6pt,right=6pt,top=5pt,bottom=5pt,
+  before skip=6pt, after skip=6pt
+}
+
+\newtcolorbox{cnbox}[1]{
+  breakable,
+  enhanced,
+  colback=softgreen,
+  colframe=greenborder,
+  fonttitle=\bfseries\small,
+  title={#1},
+  boxrule=0.7pt,
+  arc=2pt,
+  left=6pt,right=6pt,top=4pt,bottom=4pt,
+  before skip=5pt, after skip=6pt
+}
+
+\setlength{\LTpre}{4pt}
+\setlength{\LTpost}{6pt}
+
+\DeclareMathOperator{\softmax}{softmax}
+\DeclareMathOperator{\argmax}{arg\,max}
+\DeclareMathOperator{\argmin}{arg\,min}
+\DeclareMathOperator{\RMSNorm}{RMSNorm}
+\DeclareMathOperator{\LayerNorm}{LayerNorm}
+\DeclareMathOperator{\SwiGLU}{SwiGLU}
+\DeclareMathOperator{\Swish}{Swish}
+\DeclareMathOperator{\RoPE}{RoPE}
+\DeclareMathOperator{\Var}{Var}
+\DeclareMathOperator{\Cov}{Cov}
+\DeclareMathOperator{\Tr}{Tr}
+\DeclareMathOperator{\sg}{sg}
+\DeclareMathOperator{\simfn}{sim}
+
+\begin{document}
+
+% ============================================================================
+\section{Module 0: Master Causal-Chain, Formula \& Terminology Reference}
+% ============================================================================
+
+\subsection{0.1 Master Causal-Chain Table}
+{\small
+\begin{longtable}{@{}N{3.5cm}L{4.3cm}L{\dimexpr\textwidth-7.8cm-4\tabcolsep\relax}@{}}
+\toprule
+\textbf{Operation / Module} & \textbf{How It Works \& Purpose} & \textbf{Causal Progression} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Operation / Module} & \textbf{How It Works \& Purpose} & \textbf{Causal Progression} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\bottomrule
+\endlastfoot
+\textbf{ResNet Full Pre-Activation} & 把 BN 和 ReLU 挪到残差支路里面，让主干跳连变成无阻挡的恒等通道，解决超深网络梯度消失与退化。 & Move BN+ReLU into residual branch $\to$ clean identity skip path $\to$ backward gradient retains additive ``$+1$'' term $\to$ no multiplicative vanishing.\newline 将 BN/ReLU 移入残差支路 $\to$ 主干短路保持纯恒等映射 $\to$ 链式求导恒含 ``$+1$'' $\to$ 深层梯度不消失。 \\
+\addlinespace[2.5pt]
+\textbf{MobileNet DW+PW \& Linear Bottleneck} & 先逐通道空间卷积再 $1\times 1$ 融合省算力；倒残差末尾 $1\times 1$ 降维后去掉 ReLU，防止低维特征被截断丢失。 & Decouple spatial \& channel conv $\to$ cost drops to $\frac{1}{N}+\frac{1}{D_K^2}$; remove ReLU after final $1\times 1$ compression $\to$ preserve negative values $\to$ prevent manifold collapse.\newline 解耦空间与通道卷积省算力 $\to$ 末尾 $1\times 1$ 降维后去掉 ReLU $\to$ 保留低维负值特征 $\to$ 避免信息坍缩。 \\
+\addlinespace[2.5pt]
+\textbf{EfficientNet Compound Scaling} & 用单一系数 $\phi$ 按固定比例同时放大深度、宽度和分辨率，防止单维度放大过早饱和并精确控算力。 & FLOPs $\propto d\cdot w^2\cdot r^2$ $\to$ scaling one axis saturates quickly $\to$ joint scaling ($\alpha\beta^2\gamma^2\approx 2$) balances receptive field, channels \& fine detail.\newline 算力与深度线性、宽高平方成正比 $\to$ 单轴放大易饱和 $\to$ 联合缩放兼顾感受野、通道容量与细节精度。 \\
+\addlinespace[2.5pt]
+\textbf{DeiT ConvNet Distillation} & 新增蒸馏 token 让 ViT 模仿 CNN 老师输出的硬标签，把卷积的空间先验注入 ViT，使其小数据集也能训好。 & ViT lacks locality/translation equivariance $\to$ hard-distill from ConvNet teacher $\to$ inject spatial inductive bias $\to$ train ViT on ImageNet-1k alone.\newline ViT 缺少卷积局部性与平移等变性 $\to$ 用 CNN 老师做硬标签蒸馏 $\to$ 注入空间归纳偏置 $\to$ 小数据集也能训好。 \\
+\addlinespace[2.5pt]
+\textbf{Swin W-MSA + Cyclic Shift} & 先在固定小窗口内做注意力省算力，再把特征图循环移位并配掩码，既保线性复杂度又实现跨窗交流。 & Local $M\times M$ window attention $\to$ linear $O(hw)$ compute; cyclic shift + attention mask $\to$ cross-window communication without extra padded windows.\newline 局部窗口限制计算量呈线性 $\to$ 循环移位配合掩码隔离不相邻区域 $\to$ 既跨窗交互又不增加窗口批数。 \\
+\addlinespace[2.5pt]
+\textbf{Attention $1/\sqrt{d_k}$ Scaling} & 算完 $Q$ 和 $K$ 点积后除以维度平方根把方差拉回 $1$，防止维度大时 Softmax 进入饱和区导致梯度归零。 & Sum of $d_k$ unit-variance terms $\to \Var(q^\top k)=d_k \to$ large $d_k$ inflates logits $\to$ Softmax saturates ($P\in\{0,1\}$) $\to$ Jacobian $P(1-P)\to 0$ ($/\sqrt{d_k}$ fixes variance).\newline $d_k$ 维点积方差为 $d_k$ $\to$ 维度大时点积过大 $\to$ Softmax 趋近 one-hot $\to$ 梯度归零（除以 $\sqrt{d_k}$ 恢复方差为 $1$）。 \\
+\addlinespace[2.5pt]
+\textbf{Pre-LN vs.\ Post-LN} & 把层归一化放到残差支路内部而非加法之后，打通跨层梯度高速公路，稳定深层大模型训练。 & Place LN inside residual branch (Pre-LN) $\to$ unobstructed identity highway $\to$ uniform gradient norms across layers $\to$ stable training without LR warmup.\newline 把归一化放进残差支路内部 $\to$ 主路恒等直连输出 $\to$ 各层梯度幅值均匀 $\to$ 无需脆弱的学习率预热。 \\
+\addlinespace[2.5pt]
+\textbf{RMSNorm} & 省去 LayerNorm 减均值再算方差的步骤，直接除以均方根再乘缩放系数，减少显存归约开销并提速。 & Drop mean-centering from LayerNorm $\to$ skip extra memory reduction pass over HBM $\to$ 7--64\% faster normalization with equivalent re-scaling invariance.\newline 省去减均值步骤 $\to$ 减少一次显存归约读写 $\to$ 保留尺度归一化稳定性同时显著降低带宽耗时。 \\
+\addlinespace[2.5pt]
+\textbf{QK-Norm \& Layer Order} & 算点积前对每个头的 $Q,K$ 做归一化（且必须在 RoPE 前），锁死点积上界防发散同时不破坏相对旋转角。 & Pre-LN does not bound $\|W_Q\|,\|W_K\| \to$ QK-Norm bounds $|\tilde{q}\tilde{k}^\top|\le 1$ \& kills radial gradient $(I-\hat{q}\hat{q}^\top)q=0$; placed \emph{before} RoPE so $\gamma$ won't distort 2D rotation.\newline Pre-LN 管不住 $W_Q,W_K$ 变大 $\to$ QK-Norm 锁死内积上限并消除径向梯度；必须在 RoPE 前以免 $\gamma$ 破坏二维旋转角。 \\
+\addlinespace[2.5pt]
+\textbf{SwiGLU FFN} & 用平滑非单调门控 $\Swish(xW_g)\odot(xW_u)$ 替换传统单路激活，并把中间宽度缩至 $\frac{8}{3}d$ 保持参数与算力齐平。 & Multiplicative gating increases nonlinearity \& preserves negative gradients $\to$ 3 matrices at width $\frac{8}{3}d$ keep exact $8d^2$ params \& $16d^2$ FLOPs $\to$ better perplexity at equal budget.\newline 乘性门控增强表达且保留负区梯度 $\to$ 3 矩阵配 $\frac{8}{3}d$ 宽度保持参数与 FLOPs 完全不变 $\to$ 同算力下效果更优。 \\
+\addlinespace[2.5pt]
+\textbf{FlashAttention Recomputation} & 利用片上高速 SRAM 分块算完 Softmax 且不存 $N\times N$ 矩阵，反向时临时重算，消除慢速显存 HBM 读写瓶颈。 & Standard attention writes $N\times N$ matrices to slow HBM $\to$ HBM bandwidth-bound $\to$ Online Softmax tiles in SRAM ($O(N)$ mem) $\to$ SRAM recompute beats $O(N^2)$ HBM I/O.\newline 标准注意力反复读写慢速显存 HBM $\to$ 卡在显存带宽 $\to$ SRAM 分块融合计算省去 $N\times N$ 落盘 $\to$ 反向重算比读显存快得多。 \\
+\addlinespace[2.5pt]
+\textbf{RoPE (Rotary Position Embedding)} & 将特征两两分组按绝对位置 $m\theta_i$ 做二维旋转，内积自动只剩相对位置差 $n-m$，且不改变向量模长。 & Multiply $q_m,k_n$ by orthogonal 2D rotations $R_m,R_n \to (R_m q)^\top(R_n k)=q^\top R_{n-m}k \to$ exact relative distance with zero cross-term noise \& preserved norm.\newline 对特征做正交二维旋转 $\to$ 内积合并成只含 $n-m$ 的相对旋转 $\to$ 既无交叉噪声项又保持模长不变，易外推长文本。 \\
+\addlinespace[2.5pt]
+\textbf{MQA / GQA / MLA KV Compression} & 通过多头共享 KV 或低秩压缩成短潜向量来缩小 KV Cache，大幅减少逐词解码时的显存搬运量、降低延迟。 & Autoregressive decoding generates 1 token/step $\to$ HBM bandwidth-bound $\to$ compressing KV cache cuts HBM bytes/token $\to$ lower latency even at equal FLOPs.\newline 逐词解码每次只算 1 个词但要搬运全部历史 KV $\to$ 严重受限于显存带宽 $\to$ 压缩 KV 减少读取字节 $\to$ FLOPs 不变也降延迟。 \\
+\addlinespace[2.5pt]
+\textbf{MLA + Per-Head RMSNorm Failure} & 若在 MLA 解压后的 $K$ 上直接加逐头 RMSNorm，根号分母会把潜向量和权重矩阵绑死，导致矩阵吸收失效。 & RMSNorm denominator $\sigma(c_j^{KV}W_{UK}^i)$ non-linearly couples $c_j^{KV}$ with columns of $W_{UK}^i \to$ associativity fails $\to$ cannot absorb $W_{UK}^i$ into $Q \to$ full-KV cache collapse.\newline RMSNorm 分母把潜向量 $c_j^{KV}$ 和 $W_{UK}^i$ 的列绑在根号下 $\to$ 乘法结合律失效 $\to$ 无法提前吸收权重，省显存优势崩溃。 \\
+\addlinespace[2.5pt]
+\textbf{MLA + Direct Latent RoPE Failure} & 若直接对 MLA 潜向量做 RoPE，中间夹着的投影矩阵与旋转矩阵不能交换顺序，所以 MLA 必须拆出独立位置分支。 & Dense matrix $M_i = W_{UQ}^i(W_{UK}^i)^\top$ does not commute with $R_t \to R_t M_i R_j^\top \neq M_i R_{t-j} \to$ entangles absolute pos with content $\to$ requires decoupled RoPE ($k_t^R$).\newline 中间稠密矩阵 $M_i$ 与旋转矩阵不对易 $\to$ 旋转角无法合并成相对差 $t-j$ $\to$ 绝对位置与内容混杂 $\to$ 必须拆出解耦分支 $k_t^R$。 \\
+\addlinespace[2.5pt]
+\textbf{QK-Clip Head-Only Rescaling} & 每次更新后检查各头最大点积，只按比例缩小超标头的专属权重，在不破坏 MLA 吸收的前提下压制点积爆炸。 & $S_{\max}^{(l,h)}>\tau \to$ rescale head-specific $W_{UQ}^{(l,h)},W_{UK}^{(l,h)}$ by $\gamma=\sqrt{\tau/S_{\max}}$ (never shared $W_{DKV}$) $\to$ caps logits at $\tau$ with zero inference change \& intact absorption.\newline 某头点积超标 $\to$ 仅把该头专属 $W_{UQ},W_{UK}$ 乘 $\gamma$（绝不动共享 $W_{DKV}$ 以免连累正常头）$\to$ 零推理开销压住点积。 \\
+\addlinespace[2.5pt]
+\textbf{Sparse MoE \& Capacity Factor} & 每层配多个专家 FFN，路由器只激活 Top-$k$ 个专家，用极低推理算力撑起超大参数量；静态容量超限则丢弃。 & Route each token to top-$k$ of $N$ experts $\to$ decouple total params from active FLOPs; static capacity $C=\lceil\frac{kT}{N}\text{CF}\rceil$ drops overflow tokens $\to$ breaks sequential decoding.\newline 稀疏激活 Top-$k$ 专家 $\to$ 总参数暴涨但单次计算量恒定；静态槽位超限会丢弃 token 跳过 FFN $\to$ 推理逐词生成时分布严重受损。 \\
+\addlinespace[2.5pt]
+\textbf{MoE Switch Loss ($f_i P_i$)} & 用实际分配比例 $f_i$ 当常数权重去乘可导的平均路由概率 $P_i$，给 MoE 提供有效梯度、防止所有 token 挤爆少数专家。 & Hard dispatch fraction $f_i$ uses $\argmax \to$ piecewise-constant ($\nabla f_i = 0$ a.e.) $\to \sum f_i^2$ has zero gradient $\to$ multiply $\sg[f_i]\cdot P_i$ so overloaded $f_i$ pushes $\nabla P_i$ down.\newline 实际分配比例 $f_i$ 含离散取最大 $\to$ 导数处处为 $0$ $\to$ 用 $f_i$ 当常数权重乘可导概率 $P_i$，负载越重惩罚梯度越大。 \\
+\addlinespace[2.5pt]
+\textbf{LoRA (Low-Rank Adaptation)} & 冻结预训练大模型主权重 $W_0$，只训练极窄的低秩旁路 $BA$，大幅省微调显存且部署时可合并回主权重零延迟。 & Fine-tuning weight updates have low intrinsic rank $\to$ freeze $W_0$ \& train $BA$ ($r\ll d$, init $B=0$) $\to$ cuts optimizer memory by $10\text{--}100\times$ \& merges $W_0+\frac{\alpha}{r}BA$ for zero latency.\newline 微调权重改变量具低秩特性 $\to$ 冻结原权重只训低秩旁路 $BA$（$B=0$ 保初始无扰动）$\to$ 省百倍显存且上线合并无额外延迟。 \\
+\addlinespace[2.5pt]
+\textbf{BPE / WordPiece / Unigram LM} & 三种子词分词法：BPE 按最高频合并；WordPiece 贪心最长前缀且不回溯；Unigram 用概率模型 EM 剪枝配维特比最优切分。 & BPE merges frequent pairs; WordPiece greedy longest-prefix w/o backtracking $\to$ unmatchable suffix causes full-word \texttt{[UNK]}; Unigram Viterbi DP + sampling $\to$ globally optimal.\newline BPE 合并高频对；WordPiece 贪心不回溯 $\to$ 尾巴缺失整词报废成 \texttt{[UNK]}；Unigram 靠动态规划与采样实现全局最优切分。 \\
+\addlinespace[2.5pt]
+\textbf{Chinchilla Scaling Law} & 量化大语言模型训练算力 $C\approx 6ND$，指出固定算力下模型参数量与训练数据量必须同比例放大。 & Fixed compute $C\approx 6ND \to$ scaling $N$ faster than $D$ yields undertrained models $\to$ balance $N\propto D$ ($\approx 20$ tokens/param); modern LLMs over-train $D$ to shrink inference cost.\newline 固定算力 $6ND$ 下盲目扩参数会欠训练 $\to$ 参数与数据量应同比例放大（约 20 词/参数）；现代模型刻意多训数据以省推理成本。 \\
+\addlinespace[2.5pt]
+\textbf{SimCLR \& MoCo (Contrastive SSL)} & 拉近同图不同增广视图、推远其他图；靠低温 $\tau$ 挖掘难负样本，MoCo 用动量编码器加队列摆脱超大 batch 依赖。 & Small $\tau$ amplifies hard-negative gradients $\to$ needs huge negatives; MoCo decouples queue size from batch size \& uses EMA ($m=0.999$) $\to$ keeps queued keys consistent.\newline 低温 $\tau$ 重点推开难负样本 $\to$ 依赖海量负样本；MoCo 用队列加高动量 EMA 慢更新 $\to$ 摆脱大显存限制且防队列特征错位。 \\
+\addlinespace[2.5pt]
+\textbf{SwAV / BYOL / SimSiam / DINO} & 无负样本自监督靠最优传输均分、不对称预测头加停梯度、或中心化加低温锐化，防止模型输出全常数坍缩。 & SwAV: $3\times$ Sinkhorn $\to$ equipartition; BYOL/SimSiam: predictor + stop-grad $\to$ EM variance preservation; DINO: centering blocks mode collapse + sharpening blocks uniform collapse.\newline SwAV 靠行列归一化均分；BYOL/SimSiam 靠不对称预测头+停梯度；DINO 靠减均值防单峰坍缩、低温锐化防均匀坍缩。 \\
+\addlinespace[2.5pt]
+\textbf{MAE 75\% Masking} & 随机遮掉 75\% 图像块且只把剩下的 25\% 可见块送进重型编码器，省下 3 倍以上算力并逼迫模型学会全局语义。 & High spatial redundancy in images $\to$ mask 75\% patches \& feed ONLY 25\% visible patches into heavy ViT encoder $\to$ over $3\times$ compute/memory savings \& forces semantics.\newline 图像相邻块高度冗余 $\to$ 遮住 75\% 且编码器不输入 \texttt{[MASK]} 只算 25\% 可见块 $\to$ 省 3 倍以上算力并防局部插值偷懒。 \\
+\addlinespace[2.5pt]
+\textbf{CLIP \& EVA-CLIP} & 用对称图文对比学习把图像和文字对齐到同一特征空间实现零样本分类；EVA-CLIP 先用 MIM 预训视觉塔加速收敛。 & Symmetric InfoNCE aligns image-text embeddings $\to$ zero-shot classification via text prompts; initializing CLIP with EVA MIM weights $\to 5\text{--}10\times$ faster convergence.\newline 对称对比损失对齐图文空间 $\to$ 用文本提示实现零样本识别；先用 EVA 特征重建初始化视觉塔 $\to$ 解决巨型图文模型冷启动慢。 \\
+\addlinespace[2.5pt]
+\textbf{SigLIP Pairwise Loss \& $b=-10$} & 把图文对比拆成逐对二分类省去跨卡 Softmax，并将初始偏置设成 $-10$ 压住大 batch 下海量负样本梯度。 & At $|B|=32{,}768$, neg:pos is $32{,}767:1 \to b=0$ makes negative grads ($G_-\approx 163{,}835$) swamp positives $\to$ init $b=-10$ suppresses $\sigma(-10)\approx 4.5\times 10^{-5}$ so positives align first.\newline 大 batch 下负样本对数是正样本 3 万多倍 $\to$ 不加偏置会被负梯度淹没 $\to$ $b=-10$ 起步把负样本概率压近 $0$ 让正样本先对齐。 \\
+\addlinespace[2.5pt]
+\textbf{VAE ELBO \& Reparameterization} & 通过变分下界绕开不可解后验，并用 $z=\mu+\sigma\odot\epsilon$ 把随机性挪到外部输入，使梯度能反向传播训练编码器。 & Posterior $p(z|x)$ is intractable $\to$ maximize ELBO (recon $-$ reverse KL); move randomness to $\epsilon\sim\mathcal{N}(0,I)$ $\to$ $z=\mu+\sigma\odot\epsilon$ enables backprop through sampling.\newline 真实后验不可解 $\to$ 优化可算下界 ELBO；把随机采样改写成确定性变换 $z=\mu+\sigma\odot\epsilon$ $\to$ 梯度顺利穿过采样节点更新编码器。 \\
+\addlinespace[2.5pt]
+\textbf{VQ-VAE \& Straight-Through (STE)} & 把连续图像特征查表量化成离散码本索引，前向用离散向量、反向靠直通估计器直接复制梯度绕开不可导 $\argmin$。 & Nearest-neighbor codebook lookup ($\argmin$) has zero gradient $\to$ STE $z_q=z_e+\sg[e_k-z_e]$ copies decoder grad directly to encoder $\to$ trains discrete visual tokens end-to-end.\newline 最近邻查码本 $\argmin$ 不可导 $\to$ 直通估计器前向取码本、反向直接拷贝梯度回编码器 $\to$ 端到端训出离散视觉词表。 \\
+\addlinespace[2.5pt]
+\textbf{LDM Tiny $\beta$ \& Shift/Scale} & VAE 为保清晰度把 KL 权重调极小，导致潜变量方差远大于 $1$ 且均值非零，必须平移缩放标准化后再给扩散模型。 & Tiny $\beta\sim 10^{-6}$ avoids blurry VAE recon $\to$ raw latents have $\sigma_0^2\approx 30,\mu\neq 0 \to$ without affine norm, high SNR leaves signal at $t\to 1$ \& missing $+\mu$ causes color shift.\newline 极小 KL 权重换清晰重建但导致方差 $\approx 30$ 且均值非零 $\to$ 不标准化会使终点残留原图、解码漏加均值导致全局偏色。 \\
+\addlinespace[2.5pt]
+\textbf{DDPM \& Score Matching (SDE)} & 扩散模型预测每步加入的高斯噪声，数学上等价于学习缩放后的对数密度梯度（Score），绕开难算的配分常数 $Z_\theta$。 & Score $\nabla_x\log p(x)$ kills intractable $\log Z_\theta$; conditional Gaussian score is $-\epsilon/\sqrt{1-\bar{\alpha}_t} \to$ predicting $\hat{\epsilon}_\theta$ = Denoising Score Matching $\to$ reversible via Anderson SDE.\newline 对数据求对数梯度直接消掉配分常数 $Z_\theta$ $\to$ 预测噪声等价于学缩放后的分数函数 $\to$ 代入反向 SDE 即可从纯噪声逆向生成。 \\
+\addlinespace[2.5pt]
+\textbf{DDIM Zero-Retraining ODE} & 构造保持相同单步边缘分布的非马尔可夫跳步公式，无需重训 DDPM 权重即可实现 20 步确定性快速采样与反演。 & DDPM training loss depends ONLY on marginal $q(x_t|x_0)$ $\to$ DDIM moment-matches non-Markovian step to preserve identical $q(x_t|x_0)$ $\to$ reuses $\hat{\epsilon}_\theta$ for 20-step ODE.\newline DDPM 损失只看单步边缘分布 $q(x_t|x_0)$ $\to$ DDIM 矩匹配构造同边缘分布的跳步转移 $\to$ 无需重训直接复用原网络跳步生成。 \\
+\addlinespace[2.5pt]
+\textbf{Flamingo \& BLIP-2 Q-Former} & 冻结视觉塔与大模型防遗忘：Flamingo 内部插零初始化门控交叉注意力；BLIP-2 外部挂 32-query 瓶颈压缩视觉特征。 & Freeze vision + LLM to avoid forgetting $\to$ Flamingo $\tanh(0)$ gates keep intact step-0 LLM; BLIP-2 32-query Q-Former compresses visual tokens externally $\to 54\times$ fewer trainable params.\newline 冻结双塔保原有能力 $\to$ Flamingo 用零初始化门控防破坏语言能力；BLIP-2 外部 32 个 query 浓缩视觉信息 $\to$ 可训参数少 54 倍。 \\
+\addlinespace[2.5pt]
+\textbf{Dynamic Resolution \& Pixel Shuffle} & 高清图按长宽比动态切块并做 $2\times 2$ 空间折进通道，或用局部窗口 ViT，解决高清 OCR 视觉 token 平方爆炸。 & Naive ViT on high-res images causes $O(N^2)$ token explosion $\to$ dynamic tiling + $2\times 2$ Pixel Shuffle cuts visual tokens $4\times$ (or Qwen2.5-VL windowed ViT) $\to$ preserves OCR detail.\newline 高清图直接进 ViT 导致 token 平方爆炸 $\to$ 动态切块配像素重排压缩 4 倍序列（或局部窗口 ViT）$\to$ 省算力同时保住高清细节。 \\
+\addlinespace[2.5pt]
+\textbf{Qwen3-VL Interleaved M-RoPE} & 把视频的时间、高、宽三维位置编码改成逐维交错排列，消除旧版分块频谱偏置，让时空三轴同时拥有高低频精度。 & Qwen2-VL chunked $(T,H,W)$ puts $T$ only in low-freq and $H,W$ in high-freq (spectral bias) $\to$ Qwen3-VL interleaves $(t,h,w,\dots)$ dim-by-dim $\to$ all 3 axes get full spectrum.\newline 旧版按块切分导致时间轴只有低频、空间轴挤在高频 $\to$ 改为逐维交错排列 $(t,h,w,\dots)$ $\to$ 时空三轴兼顾局部细节与长程依赖。 \\
+\end{longtable}
+}
+
+\clearpage
+\subsection{0.2 Master Formula Table}
+{\small
+\begin{longtable}{@{}N{3.3cm}L{5.5cm}L{\dimexpr\textwidth-8.8cm-4\tabcolsep\relax}@{}}
+\toprule
+\textbf{Formula Name} & \textbf{Formula} & \textbf{Symbols \& Explanation} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{Formula Name} & \textbf{Formula} & \textbf{Symbols \& Explanation} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\bottomrule
+\endlastfoot
+\textbf{Conv Output \& FLOPs} & $H_{\text{out}}=\lfloor\frac{H+2P-K}{S}\rfloor+1$; $\text{FLOPs}\approx 2K^2 C_{\text{in}}C_{\text{out}}H_{\text{out}}W_{\text{out}}$ & $H$: input size, $P$: padding, $K$: kernel, $S$: stride, $C_{\text{in/out}}$: in/out channels.\newline 计算卷积后特征图高宽（向下取整）及总浮点乘加次数（$2$ 代表 1 次乘 + 1 次加）。 \\
+\addlinespace[2.5pt]
+\textbf{ResNet Pre-Act Gradient} & $x_L = x_l + \sum_{i=l}^{L-1}F(x_i)$; $\frac{\partial\mathcal{L}}{\partial x_l}=\frac{\partial\mathcal{L}}{\partial x_L}\big(1 + \frac{\partial}{\partial x_l}\sum F\big)$ & $x_l,x_L$: shallow/deep features, $F$: residual branch.\newline $x_l$ 到 $x_L$ 靠恒等跳连直接相加，反向求导自带常数 ``$1$''，保证深层梯度无损直传浅层而不消失。 \\
+\addlinespace[2.5pt]
+\textbf{MobileNet DW+PW Ratio} & $\frac{\text{Cost}_{\text{DW+PW}}}{\text{Cost}_{\text{Std}}} = \frac{1}{N} + \frac{1}{D_K^2}$ & $D_K$: kernel size, $N$: output channels.\newline 衡量深度可分离卷积（逐通道空间卷积 + $1\times 1$ 逐点卷积）省下的算力；$D_K=3$ 时计算量降至标准卷积的约 $\frac{1}{9}$。 \\
+\addlinespace[2.5pt]
+\textbf{EfficientNet Scaling} & $d=\alpha^\phi,\, w=\beta^\phi,\, r=\gamma^\phi$, $\alpha\cdot\beta^2\cdot\gamma^2 \approx 2$ & $d$: depth, $w$: width, $r$: resolution, $\phi$: compound scale.\newline 深度线性、通道与分辨率平方级影响算力，按比例联合缩放防止单一维度饱和，且 $\phi$ 每加 $1$ 总算力约翻倍。 \\
+\addlinespace[2.5pt]
+\textbf{Swin W-MSA Complexity} & $\Omega(\text{MSA})=4hwC^2+2(hw)^2 C$; $\Omega(\text{W-MSA})=4hwC^2+2M^2 hw C$ & $h,w$: patch grid, $C$: channels, $M$: window size ($7$).\newline 将全局自注意力的图像面积平方项 $(hw)^2$ 降为固定窗口 $M^2 hw$，使计算量随像素数呈线性增长。 \\
+\addlinespace[2.5pt]
+\textbf{Scaled Dot-Product Attn} & $\operatorname{Attn}(Q,K,V)=\softmax\!\left(\frac{QK^\top}{\sqrt{d_k}}\right)V$ & $Q,K,V$: query/key/value matrices, $d_k$: head dim.\newline 用 $QK^\top$ 计算相关性，除以标准差 $\sqrt{d_k}$ 将点积方差拉回 $1$，防止 Softmax 饱和导致梯度消失。 \\
+\addlinespace[2.5pt]
+\textbf{Softmax Jacobian} & $\frac{\partial P_{i,a}}{\partial S_{i,b}} = P_{i,a}(\delta_{ab}-P_{i,b})$ & $S_i$: row logits, $P_i=\softmax(S_i)$, $\delta_{ab}$: Kronecker delta.\newline Softmax 对输入 logits 的导数；当某项概率趋近 $1$、其余趋近 $0$ 时，所有导数项归零。 \\
+\addlinespace[2.5pt]
+\textbf{RMSNorm} & $\bar{a}_i = \frac{a_i}{\sqrt{\frac{1}{n}\sum_{j=1}^n a_j^2 + \epsilon}}\,g_i$ & $a$: $n$-dim token vector, $g_i$: learnable gain, $\epsilon$: stability constant.\newline 省去 LayerNorm 减均值的步骤，直接除以均方根再乘缩放参数 $g_i$，减少一次显存归约开销。 \\
+\addlinespace[2.5pt]
+\textbf{L2-Norm / QK-Norm Jacobian} & $\hat{q}=\frac{q}{\|q\|_2},\;\; \frac{\partial\hat{q}}{\partial q}=\frac{1}{\|q\|_2}(I-\hat{q}\hat{q}^\top)$ & $\hat{q}$: unit vector, $I-\hat{q}\hat{q}^\top$: orthogonal projector.\newline 单位化求导矩阵；右乘原向量 $q$ 恒为 $0$，消除拉长向量模长的径向梯度，只更新方向并锁死点积上限。 \\
+\addlinespace[2.5pt]
+\textbf{SwiGLU \& $\frac{8}{3}d$ Width} & $\SwiGLU(x)=(\Swish(xW_g)\odot xW_u)W_d$; $d_{\text{swi}}=\frac{8}{3}d_{\text{model}}$ & $\Swish(x)=x\sigma(x)$, $\odot$: elementwise product, $W_g,W_u,W_d$: 3 weight matrices.\newline 门控激活乘线性分支再降维；因多出 1 个权重矩阵，将中间维缩至 $\frac{8}{3}d$ 以保持总参数量 $8d^2$ 与算力 $16d^2$ 不变。 \\
+\addlinespace[2.5pt]
+\textbf{Online Softmax Update} & $m=\max(m_1,m_2)$; $\ell = e^{m_1-m}\ell_1 + e^{m_2-m}\ell_2$ & $m_k$: block max, $\ell_k$: block exp-sum.\newline FlashAttention 的核心：用修正因子 $e^{m_1-m}$ 动态合并分块统计量，无需把完整 $N\times N$ 矩阵落盘到慢速 HBM。 \\
+\addlinespace[2.5pt]
+\textbf{RoPE Relative Score} & $(R_m q)^\top(R_n k) = q^\top R_{n-m} k$, $\theta_i = 10000^{-2(i-1)/d}$ & $R_m$: 2D block-diagonal rotation at pos $m$, $\theta_i$: multi-scale frequencies.\newline 对特征两两分组旋转 $m\theta_i$ 角；内积只依赖相对位置差 $n-m$，既无交叉噪声项又保持向量模长不变。 \\
+\addlinespace[2.5pt]
+\textbf{KV Cache Memory} & $\text{MHA}:4n_h d_h,\;\text{MQA}:4d_h,\;\text{GQA}:4Gd_h,\;\mathbf{\text{MLA}:2(d_c+d_r)}$ (B/tok/L) & $n_h$: heads, $G$: KV groups, $d_h$: head dim, $d_c,d_r$: MLA latent/RoPE dims (BF16 = 2 B).\newline MHA/MQA/GQA 系数为 $4=2(\text{K,V})\times 2\text{B}$；\textbf{MLA 系数是 $2$ 而非 $4$}（$c_t^{KV}$ 联合压缩 K+V，$k_t^R$ 仅存 Key）。 \\
+\addlinespace[2.5pt]
+\textbf{MLA Weight Absorption} & $Q_{t,i}K_{j,i}^\top = \big(Q_{t,i}(W_{UK}^i)^\top\big)(c_j^{KV})^\top$ & $c_j^{KV}\in\mathbb{R}^{d_c}$: compressed KV latent, $W_{UK}^i$: head up-projection.\newline 利用矩阵乘法结合律把解压矩阵 $W_{UK}^i$ 提前并入 $Q$（$W_{UV}^i$ 并入 $W_O^i$），推理只需缓存极短的潜向量 $c_j^{KV}$。 \\
+\addlinespace[2.5pt]
+\textbf{QK-Clip Rescaling} & $\gamma = \sqrt{\tau / S_{\max}^{(l,h)}}$; $W_{UQ},W_{UK} \leftarrow \gamma W_{UQ},\gamma W_{UK}$ & $S_{\max}^{(l,h)}$: max logit in head $(l,h)$, $\tau$: cap threshold ($100$).\newline 当某头最大点积超阈值 $\tau$ 时，成对缩小该头专属的 $W_{UQ},W_{UK}$（不动共享 $W_{DKV}$），零推理开销压住点积。 \\
+\addlinespace[2.5pt]
+\textbf{MoE Capacity \& Aux Loss} & $C=\lceil\frac{kT}{N}\cdot\text{CF}\rceil$; $\mathcal{L}_{\text{aux}}=\alpha N\sum_{i=1}^N f_i P_i$ & $T$: batch tokens, $N$: experts, $k$: top-$k$, $\text{CF}$: capacity factor, $f_i$: dispatch fraction, $P_i$: mean prob.\newline $C$ 为单专家最大容纳 token 数（超出即跳过 FFN）；辅助损失用不可导的实际负载 $f_i$ 加权惩罚连续概率 $P_i$ 以均衡路由。 \\
+\addlinespace[2.5pt]
+\textbf{LoRA Adaptation} & $h = W_0 x + \frac{\alpha}{r} B A x$ ($B=0,\;A\sim\mathcal{N}(0,\sigma^2)$) & $W_0$: frozen base weight, $A\in\mathbb{R}^{r\times k}, B\in\mathbb{R}^{d\times r}$ ($r\ll d$), $\alpha$: scale.\newline 冻结原权重，仅训低秩旁路 $BA$；$B=0$ 保证初始改变量为 $0$，部署时可将旁路合并回 $W_0$ 实现零额外延迟。 \\
+\addlinespace[2.5pt]
+\textbf{WordPiece \& Unigram EM} & $\text{WP}=\frac{\text{freq}(ab)}{\text{freq}(a)\text{freq}(b)}$; $c(x)=\frac{1}{Z}\sum\alpha_i P(x)\beta_j$ & $\text{freq}(\cdot)$: corpus frequency, $\alpha_i,\beta_j$: forward-backward probabilities, $Z$: partition.\newline WordPiece 按互信息合并很少单独出现的词对；Unigram 用前向-后向算法算子词期望频次并剪除低贡献词。 \\
+\addlinespace[2.5pt]
+\textbf{Chinchilla Scaling} & $C \approx 6 N D$,\quad $D_{\text{opt}} \approx 20 N$ & $C$: training FLOPs, $N$: parameters, $D$: training tokens.\newline 估算大语言模型训练总算力；固定算力预算下，参数量 $N$ 与训练词数 $D$ 应同比例放大（约每参数配 20 个词）。 \\
+\addlinespace[2.5pt]
+\textbf{SimCLR NT-Xent \& MoCo} & $\ell_{i,j}=-\log\frac{e^{\simfn(z_i,z_j)/\tau}}{\sum_{k\neq i}e^{\simfn(z_i,z_k)/\tau}}$; $\theta_k\leftarrow m\theta_k+(1-m)\theta_q$ & $z_i,z_j$: positive views, $\tau$: temperature ($0.1$), $m$: EMA momentum ($0.999$).\newline 低温 $\tau$ 拉大余弦相似度区分度并挖掘难负样本；MoCo 靠高动量 $m$ 缓慢更新队列编码器防止历史特征错位。 \\
+\addlinespace[2.5pt]
+\textbf{SigLIP Loss \& Grad} & $\mathcal{L}=\frac{1}{|B|}\sum\log(1+e^{-z_{ij}(ts_{ij}+b)})$; $\frac{\partial\mathcal{L}}{\partial s_{ij}}=-\frac{tz_{ij}}{|B|}\sigma(-z_{ij}(ts_{ij}+b))$ & $s_{ij}=x_i^\top y_j$, $z_{ij}\in\{+1,-1\}$, $t$: temperature, $b$: bias ($-10$).\newline 把图文对比拆成逐对独立二分类，省去跨卡全局 Softmax；负偏置 $b=-10$ 在初期把海量负样本梯度压小防淹没正样本。 \\
+\addlinespace[2.5pt]
+\textbf{VAE ELBO \& Gaussian KL} & $\text{ELBO}=\mathbb{E}_{q_\phi}[\log p_\theta(x|z)]-D_{\text{KL}}(q_\phi\|p)$; $\mathcal{L}_{\text{KL}}=-\frac{1}{2}\sum(1+\log\sigma_j^2-\sigma_j^2-\mu_j^2)$ & $q_\phi(z|x)=\mathcal{N}(\mu,\sigma^2)$: encoder, $p_\theta(x|z)$: decoder, $p=\mathcal{N}(0,I)$: prior.\newline 最大化数据对数似然的可算下界：第一项管图像重建，第二项闭式高斯 KL 强迫潜变量分布贴近标准正态 $\mathcal{N}(0,I)$。 \\
+\addlinespace[2.5pt]
+\textbf{VQ-VAE 3-Term Loss} & $\|x-D(z_q)\|_2^2 + \|\sg[z_e]-e_k\|_2^2 + \beta\|z_e-\sg[e_k]\|_2^2$ & $z_e=E(x)$, $e_k$: nearest codebook vector, $z_q=z_e+\sg[e_k-z_e]$, $\sg$: stop-grad.\newline 第 1 项靠直通估计器更新编解码器；第 2 项把码本 $e_k$ 拉向编码输出；第 3 项锁码本防止编码器乱跑。 \\
+\addlinespace[2.5pt]
+\textbf{LDM Latent Variance \& SNR} & $\Var(z_t)=1+\bar{\alpha}_t(\sigma_0^2-1)$; $\text{SNR}(t)=\sigma_0^2\frac{\bar{\alpha}_t}{1-\bar{\alpha}_t}$ & $z_0$: raw VAE latent with variance $\sigma_0^2$, $\bar{\alpha}_t$: signal schedule.\newline 揭示未标准化潜变量的危害：当 $\sigma_0^2\gg 1$ 时信噪比偏高 $\sigma_0^2$ 倍，加噪到终点仍残留原图信号，破坏纯噪声先验。 \\
+\addlinespace[2.5pt]
+\textbf{DDPM Forward \& Posterior} & $x_t=\sqrt{\bar{\alpha}_t}x_0+\sqrt{1-\bar{\alpha}_t}\epsilon_0$; $\sigma_q^2=\frac{(1-\alpha_t)(1-\bar{\alpha}_{t-1})}{1-\bar{\alpha}_t}$ & $\alpha_t=1-\beta_t$, $\bar{\alpha}_t=\prod_{s=1}^t\alpha_s$, $\mu_q=\frac{1}{\sqrt{\alpha_t}}(x_t-\frac{1-\alpha_t}{\sqrt{1-\bar{\alpha}_t}}\epsilon_0)$.\newline 任意步 $x_t$ 可由原图 $x_0$ 一步闭式加噪；反向去噪只要代入预测噪声 $\hat{\epsilon}_\theta$ 就能算出精确的高斯均值 $\mu_q$ 和方差 $\sigma_q^2$。 \\
+\addlinespace[2.5pt]
+\textbf{DDIM Strided Update} & $x_s = \sqrt{\bar{\alpha}_s}\hat{x}_0 + \sqrt{1-\bar{\alpha}_s-\sigma_{t\to s}^2}\,\hat{\epsilon}_\theta + \sigma_{t\to s}z$ & $\hat{x}_0=(x_t-\sqrt{1-\bar{\alpha}_t}\hat{\epsilon}_\theta)/\sqrt{\bar{\alpha}_t}$, $s<t$: target step, $\sigma_{t\to s}(\eta)$: noise level.\newline 先预测干净图 $\hat{x}_0$ 再沿 $x_t$ 方向跳步到 $s$；当 $\eta=0$ 时完全无随机噪声，实现 20 步快速采样与确定性图像反演。 \\
+\addlinespace[2.5pt]
+\textbf{DSM = DDPM \& VP/VE-SDE} & $s_\theta(x_t,t)=-\frac{\hat{\epsilon}_\theta(x_t,t)}{\sqrt{1-\bar{\alpha}_t}}$; $dx=[f-g^2\nabla_x\log p_t]dt+g\,d\bar{w}$ & $s_\theta\approx\nabla_x\log p_t(x)$: Stein score, $f,g$: drift \& diffusion ($f=-\frac{1}{2}\beta x, g=\sqrt{\beta}$).\newline 统一扩散模型与分数匹配：预测噪声等价于学习缩放后的对数密度梯度（Score），代入反向 SDE 即可逆向去噪生成。 \\
+\end{longtable}
+}
+
+\clearpage
+\subsection{0.3 Key Exam Terminology Glossary}
+{\small
+\begin{longtable}{@{}N{3.7cm}L{2.8cm}L{\dimexpr\textwidth-6.5cm-4\tabcolsep\relax}@{}}
+\toprule
+\textbf{English} & \textbf{Chinese} & \textbf{Explanation} \\
+\midrule
+\endfirsthead
+\toprule
+\textbf{English} & \textbf{Chinese} & \textbf{Explanation} \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\bottomrule
+\endlastfoot
+\textbf{Absorbing / Fold into} & 权重吸收 / 并入 & 利用矩阵乘法结合律，把一个投影矩阵提前乘进相邻矩阵中，避免推理时显式展开。 \\
+\addlinespace[2pt]
+\textbf{Projecting} & 投影 & 用线性矩阵把向量映射到另一个维度空间，或把梯度映射到某个子空间/超平面上。 \\
+\addlinespace[2pt]
+\textbf{Caching} & 缓存 & 把历史步骤算好的张量（如 KV 或潜向量）存入显存，供后续生成步骤直接读取复用。 \\
+\addlinespace[2pt]
+\textbf{Reconstructing} & 重建 / 还原 & 从压缩表示、潜向量或被遮挡的输入中，重新恢复出原始高维特征或图像。 \\
+\addlinespace[2pt]
+\textbf{Decompressing} & 解压 & 把低维压缩潜向量乘上还原矩阵，重新展开成高维完整向量的过程。 \\
+\addlinespace[2pt]
+\textbf{Factoring out} & 提取公因式 & 在代数表达式中把某个矩阵或标量从括号/函数内部单独提出来。 \\
+\addlinespace[2pt]
+\textbf{Coupling} & 耦合 / 绑定 & 两个量在非线性或归一化运算中互相纠缠，无法在代数上拆开独立计算。 \\
+\addlinespace[2pt]
+\textbf{Decoupling} & 解耦 & 把原本混在同一支路里的两个功能（如内容特征与位置编码）拆分成两条独立支路。 \\
+\addlinespace[2pt]
+\textbf{Entangling} & 缠绕 / 混杂 & 两种本应分离的信息（如绝对位置与语义内容）搅在一起，导致模型无法区分。 \\
+\addlinespace[2pt]
+\textbf{Commuting ($AB=BA$)} & 对易 / 可交换 & 两个矩阵调换相乘顺序后结果完全不变；一般稠密矩阵与旋转矩阵通常不对易。 \\
+\addlinespace[2pt]
+\textbf{Dispatching} & 分发 / 派发 & 在 MoE 中由路由器把每个 token 分配给对应编号的专家网络去处理。 \\
+\addlinespace[2pt]
+\textbf{Dropping} & 溢出丢弃 & 当某个专家接收的 token 数量超过容量上限时，多余 token 直接跳过该专家不做计算。 \\
+\addlinespace[2pt]
+\textbf{Bypassing} & 旁路 / 绕过 & 跳过中间的非线性变换层（如 FFN），直接通过残差恒等连接传到下一层。 \\
+\addlinespace[2pt]
+\textbf{Enforcing} & 强制施加 & 在结构或训练中硬性规定某个约束条件（如容量上限、数值边界或正交性）。 \\
+\addlinespace[2pt]
+\textbf{Corrupting} & 破坏 / 污染 & 使原本正常的特征、分布或图像变脏受损（如丢弃 token 污染分布、扩散前向加噪）。 \\
+\addlinespace[2pt]
+\textbf{Drifting} & 漂移 & 训练过程中权重模长或注意力点积逐渐偏离正常范围，引发数值不稳定。 \\
+\addlinespace[2pt]
+\textbf{Diverging / Divergence} & 发散 / 散度 & 作动词指数值无限暴涨导致训练崩溃；作名词指两个概率分布之间的差异（如 KL 散度）。 \\
+\addlinespace[2pt]
+\textbf{Vanishing} & 消失 & 梯度在反向传播中不断变小直至趋近于 $0$，导致浅层或对应参数完全停止更新。 \\
+\addlinespace[2pt]
+\textbf{Saturating / Saturation} & 饱和 & 函数输出进入极值平缓区（如 Softmax 趋近 one-hot）或资源/容量被彻底占满。 \\
+\addlinespace[2pt]
+\textbf{Collapsing / Collapse} & 坍缩 & 分布退化成极端单点、所有样本输出相同常数，或低秩显存优势退化回标准结构。 \\
+\addlinespace[2pt]
+\textbf{Annihilating} & 湮灭 / 清零 & 将某个特定方向上的分量（如平行于原向量的径向梯度）彻底乘成 $0$。 \\
+\addlinespace[2pt]
+\textbf{Rescaling} & 重缩放 & 给张量、梯度或权重乘上一个缩放系数，把数值幅值或方差拉回安全区间。 \\
+\addlinespace[2pt]
+\textbf{Materializing} & 显式落盘 & 把巨大的中间矩阵（如 $N\times N$ 注意力矩阵）完整算出来并真实写入慢速显存 HBM。 \\
+\addlinespace[2pt]
+\textbf{Backpropagating} & 反向传播 & 损失函数的梯度按链式法则从输出端逐层向输入端传递，用来更新可学习参数。 \\
+\addlinespace[2pt]
+\textbf{Redistributing} & 重新分配 / 分流 & 惩罚过载的专家，把多余流量引导给负载较轻、未被充分利用的其他专家。 \\
+\addlinespace[2pt]
+\textbf{Incurring (overhead)} & 招致 / 引入开销 & 某种设计额外带来的计算耗时、算力消耗或显存成本（overhead 指额外开销）。 \\
+\addlinespace[2pt]
+\textbf{Invalidating} & 使失效 & 破坏某个优化机制的前提条件，导致原本的缓存或加速方案无法继续使用。 \\
+\addlinespace[2pt]
+\textbf{Backtracking} & 回溯重切 & 分词走到死胡同时退回上一步改换其他切法（WordPiece 不支持，易报 \texttt{[UNK]}）。 \\
+\addlinespace[2pt]
+\textbf{Holding (property holds)} & 性质成立 & 考题常用表述，问某条数学性质（如相对位置不变性）在新方案下是否依然满足。 \\
+\addlinespace[2pt]
+\textbf{Associativity} & 结合律 & 纯线性连乘满足 $A(BC)=(AB)C$；一旦中间插入非线性函数或归一化就会失效。 \\
+\addlinespace[2pt]
+\textbf{Bilinear form} & 双线性形式 & 形如 $q^\top M k$、对左右两个输入向量分别呈线性的代数表达式。 \\
+\addlinespace[2pt]
+\textbf{Isotropic} & 各向同性 & 在所有方向上具有完全相同的缩放比例（如 $\lambda I$），不会把圆形拉扁成椭圆。 \\
+\addlinespace[2pt]
+\textbf{Conformal block} & 保角块 & 只做等比例缩放与纯旋转的二维矩阵块，变换后不扭曲向量之间的夹角。 \\
+\addlinespace[2pt]
+\textbf{Quotient rule} & 商求导法则 & 对分数形式 $\frac{u}{v}$ 求导的微积分法则，常用于推导 L2-Norm 的雅可比矩阵。 \\
+\addlinespace[2pt]
+\textbf{Jacobian} & 雅可比矩阵 & 向量函数对输入向量逐分量求偏导所组成的完整一阶导数矩阵。 \\
+\addlinespace[2pt]
+\textbf{Orthogonal projection} & 正交投影 & 把梯度垂直投影到与原向量正交的切平面上，从而剥离改变模长的径向分量。 \\
+\addlinespace[2pt]
+\textbf{Scale invariance} & 尺度不变性 & 将输入向量乘以任意正标量 $\alpha>0$ 后，模块的前向输出结果保持完全不变。 \\
+\addlinespace[2pt]
+\textbf{Strictly bounded} & 严格有界 & 数值被数学不等式硬性锁死在固定上下限之间，不会随训练无限增长。 \\
+\addlinespace[2pt]
+\textbf{Piecewise-constant} & 分段常数函数 & 像 $\argmax$、取整、指示函数那样呈台阶状，在几乎所有位置导数都为 $0$。 \\
+\addlinespace[2pt]
+\textbf{Almost everywhere (a.e.)} & 几乎处处 & 除零测度孤立跳变点外的所有区域（例如阶跃函数几乎处处导数为 $0$）。 \\
+\addlinespace[2pt]
+\textbf{Entropy collapse} & 熵坍缩 & 注意力概率分布极度尖锐趋近 one-hot，分布熵降为 $0$，导致梯度消失。 \\
+\addlinespace[2pt]
+\textbf{Memory footprint} & 显存占用 & 模型权重、激活值或 KV Cache 在显存中实际占用的空间大小。 \\
+\addlinespace[2pt]
+\textbf{Arithmetic intensity} & 算术强度 & 每从显存搬运 1 Byte 数据能完成的浮点运算次数（FLOPs/Byte），用来判断瓶颈。 \\
+\addlinespace[2pt]
+\textbf{Memory-bandwidth bound} & 显存带宽受限 & 计算核心大部分时间在空等慢速 HBM 搬运数据，提速关键是减少读写字节数。 \\
+\addlinespace[2pt]
+\textbf{Compute-bound} & 算力受限 & 矩阵规模大、算术强度高，速度瓶颈在于 GPU 浮点计算单元而非显存搬运。 \\
+\addlinespace[2pt]
+\textbf{Kernel fusion} & 算子融合 & 把多步连续操作合并进 GPU 片上高速 SRAM 一次算完，避免反复读写慢速显存。 \\
+\addlinespace[2pt]
+\textbf{Recomputation} & 反向重算 & 前向传播不保存巨大的中间激活矩阵，反向求导时再临时重新算一遍以省显存。 \\
+\addlinespace[2pt]
+\textbf{Prefill} & 预填充阶段 & 大模型推理第一步，一次性并行处理用户输入的整段提示词（属于算力受限）。 \\
+\addlinespace[2pt]
+\textbf{Autoregressive decoding} & 自回归逐词解码 & 每次只生成 1 个新 token 并拼回输入继续循环，每步都要搬运全部历史 KV。 \\
+\addlinespace[2pt]
+\textbf{Capacity factor (CF)} & 容量因子 & MoE 给每个专家预留的静态缓冲区倍数，用于防止硬件显存动态变化。 \\
+\addlinespace[2pt]
+\textbf{Load skew} & 负载倾斜 & 大量 token 扎堆涌向少数热门专家，而其他专家几乎空闲的失衡现象。 \\
+\addlinespace[2pt]
+\textbf{Inductive bias} & 归纳偏置 & 模型架构自带的先验假设（如 CNN 默认局部相关，原生 ViT 缺少此类假设）。 \\
+\addlinespace[2pt]
+\textbf{Translation equivariance} & 平移等变性 & 输入图像里的物体发生平移时，卷积输出的特征图也会跟着做相同的平移。 \\
+\addlinespace[2pt]
+\textbf{Degradation problem} & 网络退化问题 & 无残差时网络越深训练集误差反而越大，根源是优化困难而非过拟合。 \\
+\addlinespace[2pt]
+\textbf{Alignment tax} & 对齐税 & 模型经过人类偏好对齐或多模态微调后，原有通用语言推理能力下降的代价。 \\
+\addlinespace[2pt]
+\textbf{Stop-gradient (\texttt{sg})} & 梯度截断 & 前向计算正常保留数值，反向传播时把它当成常数对待（导数强制为 $0$）。 \\
+\addlinespace[2pt]
+\textbf{Intractable posterior} & 不可解真实后验 & 因分母边际积分算不出来，无法直接写出闭式解的真实条件分布 $p_\theta(z|x)$。 \\
+\addlinespace[2pt]
+\textbf{Mode-seeking} & 追峰性 & 反向 KL 散度的特性：强迫近似分布在真实密度为 $0$ 处必须为 $0$，从而锁定单峰。 \\
+\addlinespace[2pt]
+\textbf{Reparameterization trick} & 重参数化技巧 & 把随机采样改写成确定性变换 $z=\mu+\sigma\odot\epsilon$，使梯度能顺利回传到编码器。 \\
+\addlinespace[2pt]
+\textbf{Marginal distribution} & 边缘分布 & 忽略中间经过的路径，只看第 $0$ 步直接到第 $t$ 步的整体分布 $q(x_t|x_0)$。 \\
+\addlinespace[2pt]
+\textbf{Moment matching} & 矩匹配 & 先设定待求分布的形式，再令左右两边的均值和方差分别相等来反解系数。 \\
+\addlinespace[2pt]
+\textbf{Partition function ($Z_\theta$)} & 配分归一化常数 & 概率模型中用来保证全空间积分为 $1$、但高维下极难计算的分母常数。 \\
+\addlinespace[2pt]
+\textbf{Non-Markovian} & 非马尔可夫 & 当前状态的转移不仅依赖上一步，还同时依赖更早的状态（如 DDIM 同时依赖 $x_0$）。 \\
+\addlinespace[2pt]
+\textbf{Spectral bias} & 频谱偏置 & 位置编码按块划分维度时，导致不同坐标轴分别只占据低频或高频的不均衡现象。 \\
+\end{longtable}
+}
+
+% ============================================================================
+\section{Module 1: CNN Foundations, Modern Vision Backbones \& Dense Decoders}
+% ============================================================================
+
+\subsubsection*{Convolution Arithmetic \& Stacked $3\times 3$ Receptive Fields}
+For a 2D convolution with input size $H$, padding $P$, kernel $K$, stride $S$, and $C_{\text{in}} \to C_{\text{out}}$ channels, stacking two $3\times 3$ convolutions matches one $5\times 5$ receptive field with fewer parameters ($18C^2 < 25C^2$), and three $3\times 3$ convolutions match one $7\times 7$ receptive field ($27C^2 < 49C^2$) while adding extra ReLU nonlinearities.
+\[
+  H_{\text{out}} = \left\lfloor \frac{H + 2P - K}{S} \right\rfloor + 1, \qquad \text{Params} = K^2 C_{\text{in}} C_{\text{out}} \;(+ C_{\text{out}} \text{ bias}), \qquad \text{FLOPs} \approx 2 K^2 C_{\text{in}} C_{\text{out}} H_{\text{out}} W_{\text{out}}
+\]
+\begin{cnbox}{Explanation}
+这组公式用来算卷积层的输出特征图尺寸、参数量和计算量（乘加各算 1 次，所以 FLOPs 带系数 $2$）。VGG 证明了用多个小卷积核（$3\times 3$）串联可以达到和大卷积核（$5\times 5$、$7\times 7$）完全相同的感受野，但参数量大幅减少，而且中间多出来的 ReLU 激活让网络表达能力更强。
+\end{cnbox}
+
+\subsubsection*{Classic CNN Milestones: AlexNet, VGG, NIN \& GoogLeNet}
+Early CNN designs established the core building blocks of modern vision networks:
+\begin{itemize}
+  \item \textbf{AlexNet}: 5 Conv + 2 FC layers (60M params), $11\times 11$ s4 stem, ReLU, Dropout, overlapping MaxPool, and LRN. Later Clarifai shrank Conv1 to $7\times 7$ s2 to preserve fine spatial detail.
+  \item \textbf{VGG}: Uniform stacks of $3\times 3$ s1 p1 convolutions + $2\times 2$ MaxPool (VGG-11/16/19), dropping LRN; trained with scale jittering $S\in[256,512]$.
+  \item \textbf{NIN (Network in Network)}: Introduces $1\times 1$ convolutions for cross-channel mixing and replaces giant FC layers with \textbf{Global Average Pooling (GAP)}, cutting parameters from 60M to 7.5M.
+  \item \textbf{GoogLeNet}: Multi-branch Inception module ($1\times 1, 3\times 3, 5\times 5$, pool) using $1\times 1$ bottlenecks before expensive kernels, GAP (saving 51.3M FC weights), and auxiliary classifier heads.
+\end{itemize}
+\begin{cnbox}{Explanation}
+这一段梳理经典 CNN 如何一步步“瘦身提效”：AlexNet 打开深度 CNN 大门；VGG 统一了小卷积核堆叠范式；NIN 用 $1\times 1$ 卷积做跨通道融合，并用全局平均池化（GAP）干掉了参数最臃肿的全连接层；GoogLeNet 则在同一层并行提取多尺度特征，并先用 $1\times 1$ 卷积降维再做大卷积来省算力。
+\end{cnbox}
+
+\subsubsection*{Inception-v2/v3 Factorization \& Efficient Grid Reduction}
+Inception-v2 introduces BatchNorm and replaces $5\times 5$ kernels with two $3\times 3$ kernels. Inception-v3 factorizes $n\times n$ convolutions into asymmetric $1\times n$ followed by $n\times 1$ ($3\times 1 + 1\times 3$ saves 33\% FLOPs; $7\times 1 + 1\times 7$ saves 71\%). For spatial downsampling, \textbf{Efficient Grid Reduction} runs a stride-2 convolution and a stride-2 max-pooling branch in parallel and concatenates their outputs.
+\begin{cnbox}{Explanation}
+Inception-v3 做了两件省算力又保信息的事：一是把正方形大卷积拆成“横条 + 竖条”两次一维卷积，计算量直降；二是在降采样时，既不“先池化再卷积”（会过早压丢空间信息，形成 representational bottleneck），也不“先高分辨率卷积再池化”（计算量暴涨 4 倍），而是让一半通道走步长 2 卷积、一半走最大池化再拼接，兼顾速度与精度。
+\end{cnbox}
+
+\subsubsection*{Feature Transferability \& Fragile Co-Adaptation}
+Early CNN layers learn general Gabor-like edge and color detectors, whereas deeper layers specialize in target classes. Splitting a pretrained network in the middle and freezing the lower half (\texttt{AnB}) hurts accuracy due to \textbf{fragile co-adaptation} between adjacent layers; unfreezing and fine-tuning all layers (\texttt{AnB+}) restores coordination and consistently improves generalization. Separately, multi-crop evaluation (+3\%), L2 feature normalization (+5\%), and ranking hinge loss (+2.7\%) strongly boost retrieval and detection, while grayscale hurts (-3\%).
+\begin{cnbox}{Explanation}
+浅层特征通用、深层特征绑定任务。做迁移学习时，如果在网络中间硬生生切一刀并冻结前半截，原本默契配合的相邻两层会被拆散导致掉点（脆弱协同适应）；只有一起解冻微调，才能让两层重新磨合好。
+\end{cnbox}
+
+\subsubsection*{ResNet Degradation Problem \& Full Pre-Activation}
+Plain deep networks suffer from the \textbf{degradation problem}: training error itself increases with depth (e.g., 56-layer plain net has higher training error than 20-layer), proving an optimization failure rather than overfitting. Residual blocks reformulate $H(x) = F(x) + x$ (Option A: zero-pad dim changes; Option B standard: identity + $1\times 1$ proj only on stride/channel change; Option C: $1\times 1$ on all shortcuts). \textbf{Full Pre-Activation} moves \texttt{BN -> ReLU -> Conv} inside $F$, leaving the main shortcut purely additive.
+\[
+  x_L = x_l + \sum_{i=l}^{L-1} F(x_i, W_i) \implies \frac{\partial \mathcal{L}}{\partial x_l} = \frac{\partial \mathcal{L}}{\partial x_L}\left(1 + \frac{\partial}{\partial x_l}\sum_{i=l}^{L-1} F(x_i, W_i)\right)
+\]
+\begin{proofbox}{Why Multiplicative Shortcuts \& Pre-Addition ReLU Hurt}
+Any multiplicative factor $\lambda$ on the shortcut turns the forward recursion into $x_L = (\prod \lambda_i) x_l + \dots$, causing exponential explosion ($\lambda>1$) or vanishing ($\lambda<1$) of the ``$1$'' gradient highway. Placing ReLU right before addition forces $F(x)\ge 0$, making features monotonically non-decreasing so blocks cannot subtract features. Moving \texttt{BN -> ReLU -> Weight} inside $F$ keeps the identity highway intact and lets BN normalize the merged signal.
+\end{proofbox}
+\begin{cnbox}{Explanation}
+网络加深反而连训练集都拟合不好，这叫退化问题（绝不是过拟合）。ResNet 改学残差 $F(x)=H(x)-x$，把恒等映射变成把权重推向 $0$ 的简单任务；Full Pre-Activation 进一步把 BN 和 ReLU 全部移进旁路支路，让主干道变成纯粹的加法直通车，反向求导永远自带常数 ``$1$''，梯度无损直传浅层。
+\end{cnbox}
+
+\subsubsection*{DenseNet \& Spatial Resolution Constraint}
+DenseNet concatenates all previous feature maps within a Dense Block: $x_\ell = H_\ell([x_0, \dots, x_{\ell-1}])$ with growth rate $k$, so channel count grows linearly as $C_\ell = C_0 + \ell k$ (unlike ResNet addition, which keeps $C_\ell = C_0$). Because concatenation requires identical spatial $(H, W)$, DenseNet must split into Dense Blocks separated by Transition Layers (\texttt{BN -> 1x1 Conv -> 2x2 AvgPool s2}).
+\begin{cnbox}{Explanation}
+DenseNet 把前面每一层的特征图直接按通道拼接起来复用，参数效率极高，通道数按每层加 $k$ 线性增长。但因为尺寸不同的特征图没法直接拼接，所以必须用 Transition 层（$1\times 1$ 降通道 + 平均池化降分辨率）把网络分段隔开。
+\end{cnbox}
+
+\subsubsection*{ResNeXt \& Unified Grouped Convolution}
+A grouped convolution splits channels into $G$ independent groups, reducing parameters and FLOPs by a factor of $G$. ResNeXt replaces a wide $3\times 3$ convolution with $C$ parallel low-dimensional branches (cardinality $C$, e.g., $32\times 4d$); increasing cardinality $C$ outperforms increasing depth or width at equal compute.
+\[
+  \text{Params}_{\text{group}} = \frac{1}{G} K^2 C_{\text{in}} C_{\text{out}} \qquad (\text{Standard: } G=1;\;\text{ResNeXt: } G=C;\;\text{Depthwise: } G=C_{\text{in}}=C_{\text{out}})
+\]
+\begin{cnbox}{Explanation}
+分组卷积把输入输出通道分成 $G$ 组各自做卷积，参数和算力直接除以 $G$。标准卷积、ResNeXt 和深度卷积本质上只是 $G$ 取值不同；ResNeXt 发现把单条宽通道拆成更多组并行分支（提高基数 $C$），在同等算力下比一味加深或加宽精度更高。
+\end{cnbox}
+
+\subsubsection*{MobileNet-v1/v2: Depthwise Separable Conv \& Linear Bottleneck}
+MobileNet-v1 factorizes a standard $D_K\times D_K\times M \to N$ convolution into a per-channel \textbf{Depthwise Conv} ($D_K^2 M D_F^2$) plus a $1\times 1$ \textbf{Pointwise Conv} ($M N D_F^2$). MobileNet-v2 uses an Inverted Residual (Narrow $\to$ Wide $\to$ Narrow with skip on narrow ends), ReLU6 $\min(\max(x,0),6)$, and a \textbf{Linear Bottleneck} (omitting ReLU after the final $1\times 1$ compression).
+\[
+  \frac{\text{Cost}_{\text{DW+PW}}}{\text{Cost}_{\text{Std}}} = \frac{D_K^2 M D_F^2 + M N D_F^2}{D_K^2 M N D_F^2} = \frac{1}{N} + \frac{1}{D_K^2} \approx \frac{1}{9} \quad (\text{for } 3\times 3 \text{ kernels})
+\]
+\begin{cnbox}{Explanation}
+MobileNet 把“空间滤波”和“跨通道融合”拆成两步来做，$3\times 3$ 卷积直接省下 8--9 倍算力。MobileNet-v2 采用“先升维做特征变换、再降维压缩”的倒残差结构，最后一层 $1\times 1$ 降回低维窄通道时故意去掉 ReLU（线性瓶颈），防止把低维空间里的负数特征一刀切零造成信息坍缩。
+\end{cnbox}
+
+\subsubsection*{EfficientNet Compound Scaling \& MBConv}
+EfficientNet scales depth $d$, width $w$, and input resolution $r$ simultaneously via a single compound coefficient $\phi$, built from \textbf{MBConv1} (no initial $1\times 1$ expansion, Stage 2) and \textbf{MBConv6} ($6\times$ expansion + DWConv + Squeeze-and-Excitation \texttt{GAP -> FC -> Sigmoid} channel re-weighting).
+\[
+  d = \alpha^\phi,\quad w = \beta^\phi,\quad r = \gamma^\phi \quad \text{subject to}\quad \alpha \cdot \beta^2 \cdot \gamma^2 \approx 2 \implies \text{FLOPs} \propto d \cdot w^2 \cdot r^2 \approx 2^\phi
+\]
+\begin{cnbox}{Explanation}
+卷积算力与网络深度成线性关系（$d$），与通道数和图像分辨率均成平方关系（$w^2, r^2$）。只单独放大某一维很快就会遇到收益天花板；EfficientNet 按 $\alpha\beta^2\gamma^2\approx 2$ 的比例三轴联动缩放，保证 $\phi$ 每加 1 总算力精确翻倍，同时平衡感受野、通道容量与细节精度。
+\end{cnbox}
+
+\subsubsection*{ConvNeXt Modernization}
+ConvNeXt modernizes ResNet-50 in four steps: (1) macro stage ratio $(3,4,6,3)\to (3,3,9,3)$ with a $4\times 4$ s4 patchify stem; (2) depthwise conv + widen $64\to 96$; (3) inverted $4\times$ bottleneck with DWConv moved up and enlarged to $7\times 7$; (4) GELU, LayerNorm replacing BatchNorm, fewer norms/activations, separate $2\times 2$ s2 downsampling with LN, and LayerScale. Exact block order: \texttt{x -> DWConv 7x7 -> LN -> PWConv 1x1 (4x) -> GELU -> PWConv 1x1 (1/4x) -> LayerScale + x}.
+\begin{cnbox}{Explanation}
+ConvNeXt 证明了纯卷积网络只要吸收 Transformer 的宏观架构和微观组件设计（如 patchify 入口、$7\times 7$ 大核深度卷积、倒残差、LayerNorm 与 GELU），在保留卷积平移等变性与局部性的同时，性能完全可以媲美 Swin Transformer。
+\end{cnbox}
+
+\subsubsection*{Vision Transformer (ViT) \& Patch Tokenization}
+ViT splits an image $(H\times W\times C)$ into $N = HW/P^2$ flattened patches of dimension $P^2 C$, linearly projects them to $D$, prepends a learnable \texttt{[CLS]} token ($N+1$ tokens; e.g., $224^2$ with $P=16 \implies 196+1=197$), adds 1D learnable positional embeddings, and feeds them to a standard Transformer encoder (ViT-B: 12L/768D/12H/86M; ViT-L: 24L/1024D/16H/307M; ViT-H: 32L/1280D/16H/632M). Because ViT lacks built-in locality and 2D translation equivariance, it requires massive pretraining (14M--300M images) to beat CNNs.
+\begin{cnbox}{Explanation}
+ViT 把图片直接切成 $16\times 16$ 的小块展平当成“单词”送进标准 Transformer。它完全去掉了卷积的局部性和平移等变性先验，所以小数据集上容易欠拟合，必须靠海量数据预训练才能靠全局自注意力反超 CNN。
+\end{cnbox}
+
+\subsubsection*{DeiT: Hard-Label ConvNet Distillation}
+DeiT trains ViT cleanly on ImageNet-1k alone by adding a dedicated \texttt{[DIST]} token trained via hard-label distillation from a frozen \textbf{ConvNet teacher} (RegNetY), combined with strong augmentations (RandAugment, Mixup, CutMix, Stochastic Depth). At test time, predictions from \texttt{[CLS]} and \texttt{[DIST]} are averaged.
+\[
+  \mathcal{L}_{\text{global}}^{\text{hard}} = \frac{1}{2}\mathcal{L}_{\text{CE}}\big(\psi(Z_s),\, y\big) + \frac{1}{2}\mathcal{L}_{\text{CE}}\big(\psi(Z_s^{\text{dist}}),\, y_t\big), \qquad y_t = \argmax_c Z_t(c)
+\]
+\begin{cnbox}{Explanation}
+DeiT 解决的是“小数据集训不好 ViT”的痛点：它多加了一个蒸馏 token，专门模仿 CNN 老师输出的硬标签（无需调温度参数），把卷积天生的空间局部先验“言传身教”灌输给 ViT，让 ViT 只用 ImageNet-1k 就能训出高准确率。
+\end{cnbox}
+
+\subsubsection*{Swin Transformer: W-MSA, Shifted Windows \& Linear Complexity}
+Swin builds a hierarchical feature pyramid ($H/4 \to H/8 \to H/16 \to H/32$) via Patch Merging ($2\times 2$ concat $4C\to 2C$) and alternates \textbf{W-MSA} (self-attention inside local $M\times M$ windows, $M=7$, with relative position bias $\softmax(QK^\top/\sqrt{d}+B)V$) and \textbf{SW-MSA} (cyclic shift packs border sub-windows into fixed windows $\to$ attention mask sets non-adjacent logits to $-\infty$ before softmax $\to$ reverse shift).
+\[
+  \Omega(\text{MSA}) = \underbrace{4hwC^2}_{Q,K,V,O} + \underbrace{2(hw)^2 C}_{QK^\top,\;PV}\;\text{(quad)},\quad \Omega(\text{W-MSA}) = 4hwC^2 + \tfrac{hw}{M^2}\!\cdot\! 2(M^2)^2 C = 4hwC^2 + 2M^2 hw C\;\text{(linear in } hw\text{)}
+\]
+\begin{cnbox}{Explanation}
+原生 ViT 做全局自注意力时计算量随图像面积呈平方爆炸。Swin 先把注意力锁死在 $7\times 7$ 小窗口内，把复杂度降成关于像素数 $hw$ 的线性关系；为了不让各窗口变成信息孤岛，下一层通过“循环移位 + 注意力掩码”让相邻窗口互通信息，既打通了跨窗连接又没多增加任何窗口数量。
+\end{cnbox}
+
+\subsubsection*{PVT, EfficientFormer \& ViT-22B}
+Three specialized ViT designs target resolution cost, mobile latency, and massive scale:
+\begin{itemize}
+  \item \textbf{PVT (Spatial Reduction Attention)}: Keeps full-res $Q$ ($H_i W_i$) while shrinking $K, V$ spatially by $R_i$ ($R=[8,4,2,1]$), yielding $O(\frac{(hw)^2}{R_i^2}C)$ --- still \textbf{quadratic} in $hw$ (vs.\ Swin's linear $O(hw)$), but retaining global receptive field.
+  \item \textbf{EfficientFormer}: Eliminates mobile latency bottlenecks (4D-3D reshapes, LN) by keeping early stages pure 4D (\texttt{MB\^{}4D}: Pool + $1\times 1$ Conv + folded BN) and doing a single 4D$\to$3D reshape at the deepest stage for MHSA (\texttt{MB\^{}3D}).
+  \item \textbf{ViT-22B}: Scales ViT to 22B (48L, 6144W, 48H) using \textbf{Parallel Attn+MLP} $y = x + \text{MLP}(\text{LN}(x)) + \text{Attn}(\text{LN}(x))$ (fusing QKV+MLP GEMM for 15\% speedup), \textbf{QK-Norm}, and bias-free QKV/LN.
+\end{itemize}
+\begin{cnbox}{Explanation}
+这三个模型各攻克一个工程痛点：PVT 压缩 $K,V$ 尺寸来省显存同时保留全局视野（但复杂度仍是平方级）；EfficientFormer 发现手机端拖慢速度的是频繁 4D/3D 张量变形，于是浅层全用纯 4D 卷积、只在最深层做一次注意力；ViT-22B 则把 Attention 和 MLP 改成并联一次算完，并靠 QK-Norm 稳住超大规模视觉模型训练。
+\end{cnbox}
+
+\subsubsection*{Dense Prediction Decoders: U-Net vs.\ FPN}
+Dense pixel-level tasks apply per-pixel cross-entropy over $H\times W\times N_{\text{classes}}$ ($1\times 1$ conv acts as per-pixel FC). \textbf{U-Net} upsamples via $2\times 2$ transposed convolution and fuses encoder skips by \textbf{channel concatenation}, outputting a \textbf{single full-resolution} ($H\times W$) map for segmentation. \textbf{FPN} upsamples top-down by $2\times$ and fuses $1\times 1$ lateral skips by \textbf{element-wise addition} followed by a $3\times 3$ anti-aliasing conv, outputting a \textbf{multi-scale pyramid} $\{P_2, P_3, P_4, P_5\}$ (all 256 ch) for multi-scale object detection (small objects on $P_2$, large on $P_5$).
+\begin{cnbox}{Explanation}
+U-Net 和 FPN 都是为了把深层“懂语义但糊”的特征和浅层“高清但缺语义”的特征融合起来，核心区别记两点：第一，跳连方式上 U-Net 用\textbf{通道拼接（Concat）}，FPN 用\textbf{逐元素相加（Add）}；第二，输出形态上 U-Net 只输出一张最高分辨率结果图（适合分割），FPN 输出多层 256 通道特征金字塔（适合大中小目标检测）。
+\end{cnbox}
+
+% ============================================================================
+\section{Module 2: Attention, Modern Transformers, Hardware Efficiency \& MoE}
+% ============================================================================
+
+\subsubsection*{Alignment Scores, Scaled Dot-Product Attention \& Variance Scaling}
+Five classic alignment scores measure query-key similarity: Cosine $\cos(s_t,h_i)$, Additive/Bahdanau $W_1\tanh(W_2[s_{t-1};h_i])$, General/Luong $s_t^\top W h_i$, Dot $s_t^\top h_i$, and Scaled Dot $\frac{s_t^\top h_i}{\sqrt{d}}$. Transformer decouples similarity space ($Q,K$) from aggregation space ($V$) via $W_Q, W_K, W_V, W_O$. MHA has $3\cdot h(d\cdot\frac{d}{h}) + d^2 = \mathbf{4d^2}$ parameters (independent of head count $h$), plus FFN $8d^2 = \mathbf{12d^2}$ per block ($\frac{1}{3}$ MHA, $\frac{2}{3}$ FFN). Transformer Base uses $N=6, d=512, d_{ff}=2048, h=8, d_k=64$ (65M); Big uses $1024, 4096, 16, 64$ (213M).
+\[
+  \operatorname{Attn}(Q, K, V) = \softmax\!\left(\frac{QK^\top}{\sqrt{d_k}}\right)V
+\]
+\begin{proofbox}{Why Scale by $1/\sqrt{d_k}$?}
+Assume $q_r, k_r$ are i.i.d.\ with $\mathbb{E}=0, \Var=1$ for $r=1,\dots,d_k$, and let $s = \sum_{r=1}^{d_k} q_r k_r$:
+\[
+  \mathbb{E}[q_r k_r] = 0, \qquad \Var(q_r k_r) = \mathbb{E}[q_r^2]\mathbb{E}[k_r^2] - 0 = 1 \implies \Var(s) = d_k,\quad \text{std}(s) = \sqrt{d_k}
+\]
+For $d_k=64$, logits grow $8\times$ ($[3,1]\to [24,8]$), pushing Softmax into saturation ($P_i\to \{0,1\}$) where its Jacobian $\frac{\partial P_{i,a}}{\partial S_{i,b}} = P_{i,a}(\delta_{ab}-P_{i,b}) \to 0$. Dividing by $\sqrt{d_k}$ restores unit variance.
+\end{proofbox}
+\begin{cnbox}{Explanation}
+$d_k$ 个方差为 $1$ 的独立变量相乘再求和，总方差会膨胀成 $d_k$、标准差变成 $\sqrt{d_k}$。如果不除以 $\sqrt{d_k}$，维度一大点积就飙升，Softmax 输出瞬间变成极端 one-hot（$[1,0,0,\dots]$），导数直接归零导致模型学不动。除以 $\sqrt{d_k}$ 就是为了把点积方差硬拉回 $1$，保住梯度。
+\end{cnbox}
+
+\subsubsection*{Decoder Causal Masking, Cross-Attention \& Sinusoidal PE}
+In an encoder-decoder Transformer: (1) \textbf{Causal Masking} adds $-\infty$ to the upper triangle ($j>i$) of attention logits \emph{before} Softmax (never zeroing probabilities after Softmax, which breaks normalization); (2) \textbf{Cross-Attention} takes \textbf{$Q$ from the Decoder} and \textbf{$K, V$ from the final Encoder output}; (3) \textbf{Sinusoidal PE} adds fixed multi-frequency waves $\text{PE}_{(\text{pos},2i)} = \sin(\text{pos}/10000^{2i/d})$, $\text{PE}_{(\text{pos},2i+1)} = \cos(\text{pos}/10000^{2i/d})$.
+\begin{cnbox}{Explanation}
+这一块记住三个防丢分细节：第一，自回归解码防偷看未来词时，必须把上三角置为 $-\infty$ 且放在 Softmax 之前（$e^{-\infty}=0$）；第二，跨模态或编码-解码交互时，$Q$ 是解码器发出的提问，$K,V$ 是编码器提供的记忆库；第三，经典正弦位置编码直接加在词向量上，虽免训练但会引入词义与位置的交叉噪声项。
+\end{cnbox}
+
+\subsubsection*{Normalization Axes \& Pre-LN vs.\ Post-LN}
+Normalization layers differ strictly by which tensor axes they average over: \textbf{BN} normalizes across $(B,H,W)$ per channel $C$; \textbf{LN} normalizes across all hidden features of \emph{one single token}; \textbf{IN} normalizes across $(H,W)$ per $(B,C)$; \textbf{GN} normalizes across $G$ channel groups and $(H,W)$ per sample. \textbf{Post-LN} ($\LayerNorm(x+F(x))$) puts normalization directly on the residual stream, producing large gradients near output layers at initialization and requiring fragile LR warmup. \textbf{Pre-LN} ($x+F(\LayerNorm(x))$ plus a final LN) keeps an unobstructed identity highway so gradients stay uniform across depth without warmup.
+\begin{cnbox}{Explanation}
+Transformer 不用 BN 而用 LN，是因为 LN 只在单个 token 内部算均值方差，完全不受 batch size 和句子长短影响。Pre-LN 把归一化搬进残差支路内部，让主干跳连畅通无阻，彻底解决了深层大模型开局梯度爆炸、极度依赖学习率预热的毛病。
+\end{cnbox}
+
+\subsubsection*{RMSNorm \& pRMSNorm}
+RMSNorm drops mean-centering from LayerNorm and rescales each $n$-dimensional token vector solely by its root-mean-square magnitude (mathematically identical to LayerNorm when the mean is zero), cutting one GPU HBM reduction pass (7--64\% faster). \textbf{pRMSNorm} estimates RMS using only the first $k=\lceil np \rceil$ dimensions ($p=6.25\%$) for $\approx$25\% additional speedup.
+\[
+  \text{RMS}(a) = \sqrt{\frac{1}{n}\sum_{i=1}^n a_i^2 + \epsilon}, \qquad \bar{a}_i = \frac{a_i}{\text{RMS}(a)}\, g_i
+\]
+\begin{cnbox}{Explanation}
+RMSNorm 发现 LayerNorm 真正起稳定作用的是“缩放方差”而不是“减均值”，于是直接砍掉减均值步骤。因为归一化属于显存带宽受限操作，省掉一次全向量求均值归约就能直接白嫖显著的训练和推理加速。
+\end{cnbox}
+
+\subsubsection*{QK-Normalization \& Required Layer Order (Midterm P3a)}
+Pre-LN normalizes block inputs $\hat{x}$ but cannot stop projection matrices $W_Q, W_K$ from growing unboundedly during long training, causing attention logits to explode ($\pm 50\text{--}100+$, FP16 overflow $>65504$) and triggering entropy collapse. QK-Norm normalizes per-head queries and keys ($\tilde{q}_i = q_i/\|q_i\|_2$, $\tilde{k}_j = k_j/\|k_j\|_2$) before computing $S_{i,j} = \tilde{q}_i\tilde{k}_j^\top / \tau$. The operator order \textbf{must be} \texttt{Project -> QK-RMSNorm -> RoPE -> FlashAttention}: applying $\gamma$-scaled RMSNorm \emph{after} RoPE stretches rotated 2D pairs unevenly and destroys relative-angle invariance.
+\[
+  |\tilde{q}_i \tilde{k}_j^\top| \le 1 \implies S_{i,j} \in \left[-\frac{1}{\tau}, +\frac{1}{\tau}\right], \qquad \frac{\partial \hat{q}}{\partial q} = \frac{1}{\|q\|_2}(I - \hat{q}\hat{q}^\top)
+\]
+\begin{proofbox}{QK-Norm: Three Exam Proofs (Logit Bound, Softmax Survival, Orthogonal Gradient)}
+\begin{enumerate}
+  \item \textbf{Cauchy-Schwarz Bound}: $|\tilde{q}_i\tilde{k}_j^\top| \le \|\tilde{q}_i\|_2\|\tilde{k}_j\|_2 = 1 \implies -\frac{1}{\tau}\le S_{i,j}\le \frac{1}{\tau}$.
+  \item \textbf{Softmax Jacobian Survival}: Without bounding, $S_{i,j^*}\gg S_{i,j} \implies P_{i,j^*}\to 1, P_{i,j}\to 0 \implies \frac{\partial P_{i,a}}{\partial S_{i,b}}=P_{i,a}(\delta_{ab}-P_{i,b})\to 0$. Bounded logits keep $P\in(0,1)$ and preserve non-zero gradients.
+  \item \textbf{Orthogonal Gradient Projection (Scale Invariance)}: By the quotient rule on $\hat{q}=q/\|q\|_2$,
+  \[
+    \left[\frac{1}{\|q\|_2}(I-\hat{q}\hat{q}^\top)v\right]^\top q = \frac{1}{\|q\|_2} v^\top\big(q - \hat{q}(\hat{q}^\top q)\big) = \frac{1}{\|q\|_2} v^\top(q - q) = 0
+  \]
+  Any gradient parallel to $q$ (changing norm $\|q\|_2$) is \textbf{annihilated}; forward pass is invariant to $q\to\alpha q$.
+\end{enumerate}
+\end{proofbox}
+\begin{cnbox}{Explanation}
+Pre-LN 管不住 $W_Q, W_K$ 越训越大，导致点积爆掉、Softmax 坍缩。QK-Norm 在算点积前强行把每个头的 $Q,K$ 模长压成 $1$：既用柯西不等式锁死点积上下界、保住 Softmax 梯度，又用雅可比正交投影把“拉长模长”的径向梯度直接清零，只更新方向。注意必须先做 QK-Norm 再做 RoPE，否则可学习的逐维缩放 $\gamma$ 会把旋转好的二维平面拉变形。
+\end{cnbox}
+
+\subsubsection*{SwiGLU FFN: Iso-Parameter \& Iso-FLOP Equivalence (Midterm P3b)}
+SwiGLU replaces the standard 2-matrix FFN ($d_{\text{ffn}}=4d_{\text{model}}$) with a smooth, non-monotonic multiplicative gate using 3 matrices ($W_{\text{gate}}, W_{\text{up}}, W_{\text{down}}$) and shrinks the intermediate dimension to $d_{\text{swi}} = \frac{8}{3}d_{\text{model}} \approx 2.67 d_{\text{model}}$ so total parameters and forward FLOPs remain strictly identical.
+\[
+  \Swish(x) = x\sigma(x), \qquad \SwiGLU(x) = \big(\Swish(x W_{\text{gate}}) \odot (x W_{\text{up}})\big) W_{\text{down}}
+\]
+\begin{proofbox}{SwiGLU Parameter \& Forward FLOP Match}
+\begin{itemize}
+  \item \textbf{Standard FFN (2 matrices)}: $P_{\text{std}} = 2 \cdot d_{\text{model}} \cdot 4d_{\text{model}} = \mathbf{8 d_{\text{model}}^2}$; Forward FLOPs $= 2 P_{\text{std}} = \mathbf{16 d_{\text{model}}^2}$.
+  \item \textbf{SwiGLU FFN (3 matrices)}: $P_{\text{SwiGLU}} = 3 d_{\text{model}} d_{\text{swi}} = 8 d_{\text{model}}^2 \implies \mathbf{d_{\text{swi}} = \frac{8}{3}d_{\text{model}}}$; Forward FLOPs $= 3\times 2 d_{\text{model}}(\frac{8}{3}d_{\text{model}}) = \mathbf{16 d_{\text{model}}^2}$.
+\end{itemize}
+\end{proofbox}
+\begin{cnbox}{Explanation}
+传统 FFN 有升维、降维 2 个矩阵（中间宽 $4d$），共 $8d^2$ 参数、$16d^2$ 前向算力。SwiGLU 为了加门控变成了 3 个矩阵，把中间宽度缩成 $\frac{8}{3}d$ 就能让参数量和 FLOPs 与原版分毫不差，同时靠门控乘积和 Swish 负区非零梯度换来更强的语言建模效果。
+\end{cnbox}
+
+\subsubsection*{FlashAttention \& Online Softmax (HW1 P1)}
+Standard attention materializes $N\times N$ matrices ($S, P$ and backward $dP, dS$) in slow off-chip \textbf{HBM} (40--80 GB, $\approx$1.5--2.0 TB/s), making it strictly \textbf{HBM memory-bandwidth bound}. FlashAttention tiles $K_j, V_j$ ($B_c\times d$) in the outer loop and $Q_i, O_i, m_i, \ell_i$ ($B_r\times d$) in the inner loop inside ultra-fast on-chip \textbf{SRAM} ($\approx$20 MB, $\approx$19 TB/s), saving only $Q, K, V, O$ and row stats $(m, \ell)$ for $\mathbf{O(N)}$ memory. Recomputing $S_{ij}, P_{ij}$ in SRAM during backprop is 2--4$\times$ faster than $O(N^2)$ HBM I/O. (FA-2 improves loop/warp partitioning; FA-3 uses Hopper TMA/FP8.)
+\[
+  m = \max(m_1, m_2), \qquad \ell = e^{m_1-m}\ell_1 + e^{m_2-m}\ell_2, \qquad O_i \leftarrow \operatorname{diag}(\ell_i^{\text{new}})^{-1}\!\Big(\operatorname{diag}(\ell_i) e^{m_i-m_i^{\text{new}}} O_i + e^{\tilde{m}_{ij}-m_i^{\text{new}}}\tilde{P}_{ij} V_j\Big)
+\]
+\begin{proofbox}{Online Softmax 2-Block Exactness (HW1 P1b)}
+Split row logits $x = [x^{(1)}, x^{(2)}]$ with $m(v)=\max_i v_i$, $f(v)=e^{v-m(v)}$, $\ell(v)=\sum_i f(v)_i$. Given $(m_1,\ell_1)$ and $(m_2,\ell_2)$, setting $m=\max(m_1,m_2)$ rescales $f(x)=[e^{m_1-m}f(x^{(1)}),\, e^{m_2-m}f(x^{(2)})]$ and $\ell(x)=e^{m_1-m}\ell_1 + e^{m_2-m}\ell_2$, yielding $f(x)_i/\ell(x) = e^{x_i-m}/\sum_j e^{x_j-m} = \softmax(x)_i$ in \textbf{one exact pass}.
+\end{proofbox}
+\begin{cnbox}{Explanation}
+标准注意力慢不是因为显卡算力不够，而是反复把巨大的 $N\times N$ 矩阵搬进搬出慢速显存 HBM。FlashAttention 用 Online Softmax 修正因子 $e^{m_{\text{old}}-m_{\text{new}}}$，直接在片上高速 SRAM 里分块一遍算完精确 Softmax，既把显存从 $O(N^2)$ 压到 $O(N)$，又通过“反向时在片上临时重算”避开慢速 HBM 读写，实现又省显存又提速。
+\end{cnbox}
+
+\subsubsection*{RoPE (Rotary Position Embedding)}
+Additive PE pollutes dot products with cross-term noise $(E_A+P_m)^\top(E_B+P_n) = E_A^\top E_B + P_m^\top P_n + E_A^\top P_n + P_m^\top E_B$. RoPE rotates each 2D feature pair $(x_{2i-1}, x_{2i})$ by angle $m\theta_i$ ($\theta_i = 10000^{-2(i-1)/d}$), preserving vector norms, guaranteeing \textbf{long-term decay}, and remaining compatible with linear attention. Multi-frequency $\theta_i$ works like clock minute vs.\ hour hands (fast angles resolve local neighbors; slow angles resolve long distances without aliasing). \textbf{Positional Interpolation} extends context length via $m' = m\cdot\frac{L_{\text{train}}}{L_{\text{target}}}$. Fast $O(d)$ code: $\RoPE(x,m) = x\odot\cos(m\Theta) + \text{rotate\_half}(x)\odot\sin(m\Theta)$.
+\[
+  R(\phi) = \begin{pmatrix} \cos\phi & -\sin\phi \\ \sin\phi & \cos\phi \end{pmatrix}, \qquad R_m^\top R_n = R_{n-m} \implies (R_m q)^\top (R_n k) = q^\top R_{n-m} k
+\]
+\begin{cnbox}{Explanation}
+相加式位置编码会让词义和位置交叉相乘产生噪声；RoPE 改成把特征向量两两分组按绝对位置做二维正交旋转，算内积时旋转矩阵自动合并成只与相对距离 $n-m$ 有关的 $R_{n-m}$，既零交叉噪声又不改变向量长度，还自带远程衰减和长文本外推能力。
+\end{cnbox}
+
+\subsubsection*{KV Cache Compression: MQA, GQA, MLA \& PagedAttention (HW1 P2)}
+Autoregressive decoding generates one token per step with tiny arithmetic intensity, making it strictly \textbf{HBM memory-bandwidth bound}; shrinking the KV cache directly lowers latency even at equal FLOPs. \textbf{PagedAttention} stores KV caches in non-contiguous virtual-memory blocks to eliminate fragmentation. Per-token per-layer BF16 (2 bytes) KV cache footprint:
+\begin{itemize}
+  \item \textbf{MHA}: $4 n_h d_h$ B/tok/L ($2\text{ tensors}\times 2\text{ B}\times n_h d_h$; e.g., $n_h=32, d_h=128 \implies 16{,}384$ B).
+  \item \textbf{MQA} (1 shared KV head; $Q:[B,H,N,d_k], K/V:[B,1,N,d_k]$): $4 d_h$ B/tok/L ($32\times$ smaller).
+  \item \textbf{GQA} ($G$ KV groups; $Q:[B,G,H/G,N,d_k], K/V:[B,G,1,N,d_k]$): $4 G d_h$ B/tok/L (MHA$\to$GQA averages $W_K,W_V$ per group + $\approx$5\% uptraining). Used in both train \& test, but only speeds up decoding.
+  \item \textbf{MLA (DeepSeek-V2/V3 --- FACTOR 2, NOT 4!)}: $\mathbf{2(d_c + d_r)}$ B/tok/L because $c_t^{KV}=h_t W_{DKV}\in\mathbb{R}^{1\times d_c}$ jointly compresses K+V and decoupled $k_t^R=\RoPE(h_t W_{KR})\in\mathbb{R}^{1\times d_r}$ is Key-only ($d_c'$ for $Q$ is NOT cached). For $d_c=512, d_r=64$: $1{,}152$ B vs.\ MHA $65{,}536$ B ($\approx 57\times$ smaller).
+\end{itemize}
+\[
+  Q_{t,i} K_{j,i}^\top = \Big(Q_{t,i}(W_{UK}^i)^\top\Big)(c_j^{KV})^\top = \widetilde{Q}_{t,i}(c_j^{KV})^\top, \qquad \sum_j P_{t,j}(c_j^{KV} W_{UV}^i)W_O^i = \left(\sum_j P_{t,j} c_j^{KV}\right)(W_{UV}^i W_O^i)
+\]
+\begin{cnbox}{Explanation}
+逐词解码时 GPU 算力全在空等 HBM 搬运历史 KV Cache，所以把 KV 压小就能直接降延迟。MQA/GQA 靠多头共享 KV 缩减体积；MLA 更进一步，把所有头的 KV 压成一个极短潜向量 $c_j^{KV}$，推理时利用矩阵乘法结合律把解压矩阵 $W_{UK}^i$ 提前并入 $Q$、把 $W_{UV}^i$ 并入 $W_O^i$，缓存里只存 $c_j^{KV}$ 和一小段解耦位置键 $k_j^R$（切记 MLA 字节公式系数是 $2$ 不是 $4$！详细 Midterm P1 失效证明见文末红框汇总）。
+\end{cnbox}
+
+\subsubsection*{QK-Clip \& Attention Stabilization Comparison}
+Because per-head QK-Norm breaks MLA weight absorption, Kimi K2 stabilizes MLA via \textbf{QK-Clip}: monitor each head's max logit $S_{\max}^{(l,h)}$; if $S_{\max}^{(l,h)} > \tau$ ($\tau=100$), set $\gamma = \sqrt{\tau / S_{\max}^{(l,h)}}$ and rescale \textbf{only head-specific} $W_{UQ}^{(l,h)} \leftarrow \gamma W_{UQ}^{(l,h)}$, $W_{UK}^{(l,h)} \leftarrow \gamma W_{UK}^{(l,h)}$ after the optimizer step (never shared $W_{DKV}$!). Summary of stabilization methods:
+\begin{itemize}
+  \item \textbf{QK-Norm}: Per-head norm before RoPE; strictly bounded; FlashAttn \checkmark, MLA $\times$.
+  \item \textbf{Soft-Capping (Gemma-2)}: $\tau\tanh(S/\tau)$ inside attention; strictly bounded; FlashAttn $\times$, MLA $\times$.
+  \item \textbf{QK-Clip}: Post-step head-only weight rescaling; strictly bounded; FlashAttn \checkmark, MLA \checkmark, zero inference overhead.
+\end{itemize}
+\begin{cnbox}{Explanation}
+MLA 不能用 QK-Norm（会破坏结合律），Gemma-2 的 Soft-Capping 又破坏 FlashAttention。QK-Clip 换了个思路：不改前向网络结构，只在每次参数更新后检查哪个头的点积超标，就单独把那个头专属的 $W_{UQ}, W_{UK}$ 成对乘 $\gamma$ 缩小（绝不动所有头共享的 $W_{DKV}$ 以免连累正常头），做到零推理开销且完全兼容 MLA 与 FlashAttention。
+\end{cnbox}
+
+\subsubsection*{Sparse Mixture of Experts (MoE)}
+Sparse MoE replaces the dense FFN with $N$ parallel experts and activates only Top-$k$ per token, scaling total parameter capacity at constant active FLOPs:
+\begin{itemize}
+  \item \textbf{Noisy Top-K}: Adds tunable noise $H(x)_i = (xW_g)_i + \epsilon\cdot\text{Softplus}((xW_{\text{noise}})_i)$ + $CV(\text{Importance})^2$ loss.
+  \item \textbf{Switch Transformer}: Top-1 routing $y = p_{\text{idx}(x)}(x) E_{\text{idx}(x)}(x)$ (multiplying by continuous $p$ lets gradients flow to the router), static capacity $C = \lceil \frac{kT}{N}\cdot\text{CF}\rceil$, and auxiliary load-balancing loss $\mathcal{L}_{\text{aux}} = \alpha N\sum_{i=1}^N f_i P_i$.
+  \item \textbf{Mixtral 8$\times$7B}: 46.7B total (NOT 56B: only FFNs are replicated $8\times$; attention/embeddings are shared) / 12.9B active, Top-2 Softmax re-normalized over the 2 selected experts.
+  \item \textbf{DeepSeekMoE}: Fine-grained routed experts (e.g., 64 routed, Top-8) plus always-on \textbf{Shared Experts} capturing common knowledge.
+\end{itemize}
+\begin{cnbox}{Explanation}
+MoE 的核心价值是“用小模型的推理计算量，换取超大模型的知识容量”。Switch 用 Top-1 路由时必须把专家输出乘上路由概率 $p$，否则离散选专家不可导、路由器学不动；同时必须配辅助负载均衡损失 $f_i P_i$ 防止所有 token 扎堆挤爆少数热门专家（详细 Midterm P2 容量丢弃与梯度证明见文末红框汇总）。
+\end{cnbox}
+
+\subsubsection*{LoRA (Low-Rank Adaptation)}
+LoRA freezes pretrained weights $W_0\in\mathbb{R}^{d\times k}$ and learns a low-rank parallel update $BA$ with $r\ll\min(d,k)$ ($r(d+k)$ trainable params vs.\ $dk$), initialized with $B=0$ and $A\sim\mathcal{N}(0,\sigma^2)$ so $\Delta W = 0$ at step 0. Scaling by $\alpha/r$ stabilizes learning rates across ranks. At deployment, merging $W_{\text{merged}} = W_0 + \frac{\alpha}{r}BA$ gives \textbf{zero inference latency} and fast task swapping ($W_{\text{merged}} - \frac{\alpha}{r}B_1 A_1 + \frac{\alpha}{r}B_2 A_2$), beating Adapters (sequential latency) and Prefix-Tuning (eats context length, unstable).
+\[
+  h = W_0 x + \frac{\alpha}{r} B A x \qquad \big(A\in\mathbb{R}^{r\times k}\sim\mathcal{N}(0,\sigma^2),\quad B\in\mathbb{R}^{d\times r}=0\big)
+\]
+\begin{cnbox}{Explanation}
+微调大模型时权重改变量本质上是低秩的。LoRA 冻住庞大的原权重，只训两个极窄的低秩矩阵 $A, B$，显存省几十倍；初始化必须令 $B=0, A$ 随机（这样起步改变量为 $0$ 不破坏原模型，又避免两者全 $0$ 导致梯度卡死）；上线时直接加回 $W_0$，推理零额外耗时。
+\end{cnbox}
+
+% ============================================================================
+\section{Module 3: Large Language Models, Tokenization, Scaling \& Reasoning}
+% ============================================================================
+
+\subsubsection*{Encoder-Only LLM: BERT}
+BERT uses bidirectional self-attention with a 3-part input embedding: Token (30k WordPiece) + Learnable Position (max 512) + \textbf{Segment ($E_A, E_B$)}. Pretraining combines Next Sentence Prediction (NSP) with \textbf{Masked Language Modeling (MLM)}: select 15\% of tokens, then replace 80\% with \texttt{[MASK]}, 10\% with a random token ($1.5\%$ of all tokens), and leave 10\% unchanged. Sizes: Base (12L, 768H, 12A, 110M); Large (24L, 1024H, 16A, 340M).
+\begin{cnbox}{Explanation}
+BERT 靠双向注意力同时看上下文，非常适合文本理解。它挑出 15\% 的词做完形填空时，故意把其中 10\% 保留原词不变、10\% 换成随机词，就是为了防止推理阶段完全没有 \texttt{[MASK]} 符号时模型水土不服（消除预训练与微调的输入分布差异）。
+\end{cnbox}
+
+\subsubsection*{Encoder-Decoder LLM: T5 \& T5-XXL in Image Generation}
+T5 unifies all NLP tasks into text-to-text generation pretrained on C4 with \textbf{span corruption} (replacing contiguous spans with sentinel tokens \texttt{<X>, <Y>}). Modern text-to-image models (Imagen, SD3.5, FLUX.1) adopt \textbf{T5-XXL} (11B total, $\approx$4.7B encoder, $\approx$10 GB BF16) instead of CLIP alone because CLIP suffers bag-of-words attribute confusion, weak typography, and a 77-token cap. Emerging challengers include repurposed decoder-only LLMs with bidirectional masks (Sana/Gemma-2, Lumina-T2X) and unified AR multimodal models (Chameleon, Janus).
+\begin{cnbox}{Explanation}
+T5 把所有语言任务都统一成“输入文本 $\to$ 输出文本”。文生图大模型宁愿扛着约 10 GB 显存也要挂上 T5-XXL，是因为轻量级 CLIP 像“词袋”一样分不清复杂属性绑定（例如“红猫蓝狗”），拼写文字极差，且超过 77 个词就直接截断。
+\end{cnbox}
+
+\subsubsection*{Decoder-Only LLMs: GPT-1/2/3 \& InstructGPT (RLHF)}
+Decoder-only LLMs use causal attention to unify all tasks as next-token generation, avoiding costly per-task fine-tuning:
+\begin{itemize}
+  \item \textbf{GPT-1}: Pretrains $L_1 = \sum \log P(u_i \mid u_{<i})$, then fine-tunes $L_3 = L_2 + 0.5 L_1$ with task loss $L_2 = \sum \log P(y \mid x_{1\dots m})$.
+  \item \textbf{GPT-2}: Pre-LN, residual weight init scaled by $1/\sqrt{N}$, and zero-shot task conditioning $p(\text{out}\mid \text{in}, \text{task})$ (e.g., \texttt{"TL;DR:"}).
+  \item \textbf{GPT-3}: 175B params (96L, $d=12288$, 96H, $d_h=128$); demonstrates few-shot In-Context Learning without gradient updates.
+  \item \textbf{InstructGPT (RLHF 3 steps)}: (1) SFT on 13k human demos; (2) Reward Model on 33k human comparison rankings; (3) PPO on 31k prompts with KL penalty against the SFT policy plus \texttt{-ptx} pretraining gradient mix to prevent alignment tax. Because RLHF data is tiny, it mostly \emph{unlocks} pretrained knowledge rather than injecting new facts.
+\end{itemize}
+\begin{cnbox}{Explanation}
+GPT 系列靠自回归提示词（Prompt）一统所有任务。InstructGPT 的三步 RLHF（有监督微调 $\to$ 训人类偏好打分模型 $\to$ PPO 强化学习）数据量非常小，它不是往模型里塞新知识，而是给模型装上“听懂人类指令”的交互界面；加 KL 惩罚和混入预训练数据（\texttt{-ptx}）则是为了防止对齐后把原本的通用能力忘掉（对齐税）。
+\end{cnbox}
+
+\subsubsection*{BPE \& WordPiece Subword Tokenization}
+Both BPE (GPT, CLIP) and WordPiece (BERT) build vocabularies bottom-up, but merge and decode differently. \textbf{BPE} merges the highest raw frequency pair $\argmax_{(a,b)}\text{freq}(ab)$ and replays learned merge ranks greedily (byte-level BBPE eliminates \texttt{[UNK]}). \textbf{WordPiece} marks non-initial characters with \texttt{\#\#}, merges by PMI-like score $\frac{\text{freq}(ab)}{\text{freq}(a)\text{freq}(b)}$, and decodes strictly left-to-right by greedy longest prefix with \textbf{no backtracking}: if a greedy prefix leaves an unmatchable suffix, the entire word collapses to \texttt{[UNK]}.
+\begin{proofbox}{Worked Toy Example: BPE vs.\ WordPiece}
+Corpus \texttt{("hug",10), ("pug",5), ("pun",12), ("bun",4), ("hugs",5)}:
+\begin{itemize}
+  \item \textbf{BPE}: Highest raw pair count is \texttt{("u","g")}=20 $\implies$ merges \texttt{"ug"} first.
+  \item \textbf{WordPiece}: \texttt{("\#\#u","\#\#g")} scores $\frac{20}{36\times 20}=\frac{1}{36}$, losing to \texttt{("\#\#g","\#\#s")} $=\frac{5}{20\times 5}=\frac{1}{20}$ $\implies$ merges \texttt{"\#\#gs"} first!
+\end{itemize}
+\end{proofbox}
+\begin{cnbox}{Explanation}
+BPE 纯粹看哪对字符一起出现次数最多就合并谁；WordPiece 多除以了各自的单频，专门优先合并“很少单独出现、总是绑在一起”的组合。考试最爱考 WordPiece 的致命缺陷：它推理分词时从左往右贪心切最长前缀且\textbf{绝不回头重切}，一旦剩下的尾巴不在词表里，哪怕换种切法本来能切通，整个单词也会瞬间报废成 \texttt{[UNK]}。
+\end{cnbox}
+
+\subsubsection*{Unigram LM \& SentencePiece}
+Unlike bottom-up BPE/WordPiece, \textbf{Unigram LM} works top-down: start with a large seed vocabulary $\mathcal{V}_0$, run Forward-Backward EM to compute expected subword counts $c(x)$ and update $\theta_x = c(x)/\sum_{x'} c(x')$, then prune the bottom 20--25\% tokens with smallest log-likelihood drop $\Delta\mathcal{L}_x = \mathcal{L}(\mathcal{V})-\mathcal{L}(\mathcal{V}\setminus\{x\})$ (never dropping single characters). Inference uses \textbf{Viterbi DP} ($O(L\cdot K)$) for globally optimal segmentation, and FFBS subword regularization samples $P(x|X)\propto\prod_i p(x_i)^\alpha$. \textbf{SentencePiece} escapes spaces as \texttt{\textvisiblespace} for lossless detokenization (\texttt{Decode(Encode(X))$\equiv$X}).
+\[
+  \mathcal{L}(\mathcal{V}) = \sum_s \log \sum_{z\in S(X^{(s)})} \prod_i P(z_i), \qquad c(x) = \frac{1}{Z}\sum_{x=(i,j)} \alpha_i P(x)\beta_j
+\]
+where $\alpha(i) = \sum_{j<i:\,c_{j+1\dots i}\in\mathcal{V}}\allowbreak\alpha(j)p(c_{j+1\dots i})$ ($\alpha(0)=1, Z=\alpha(L)$) and $\beta(i) = \sum_{j>i} p(c_{i+1\dots j})\beta(j)$ ($\beta(L)=1$).
+\begin{cnbox}{Explanation}
+Unigram LM 采用“先建超大词表，再按对似然的贡献度逐步瘦身剪枝”的自顶向下思路。推理时它用维特比动态规划找整词概率最大的全局最优切分，彻底避开 WordPiece 的死胡同；配合 SentencePiece 把空格编成可见字符 \texttt{\textvisiblespace}，保证分词再还原 100\% 无损。
+\end{cnbox}
+
+\subsubsection*{FFN Knowledge Memories, Chinchilla Scaling Laws \& Reasoning}
+Roughly $\frac{2}{3}$ of Transformer parameters reside in FFN ($\text{FFN}(x) = f(x W_K^\top)\allowbreak W_V$ acting as key-value memories: lower layers store surface wording, middle/upper layers store factual knowledge). For training compute $C \approx 6ND$: OpenAI scaled $10\times$ compute as $5.5\times N, 1.8\times D$ (undertrained), whereas \textbf{Chinchilla} proved compute-optimal scaling increases $N$ and $D$ equally ($3.3\times N, 3.3\times D \implies D_{\text{opt}}\approx 20N$). Modern open LLMs intentionally over-train $D \gg 20N$ to shrink serving cost. Reasoning improves via Zero-shot CoT (2-stage: \texttt{"Let's think step by step"} $\to$ \texttt{"Therefore, the answer is"}), Self-Consistency (sample multiple paths + majority vote), Least-to-Most decomposition, and code pretraining.
+\[
+  C \approx 6 N D, \qquad D_{\text{opt}} \approx 20 N
+\]
+\begin{cnbox}{Explanation}
+大模型记事实知识主要靠占参数 $\frac{2}{3}$ 的 FFN 层。Chinchilla 定律给出估算训练算力的核心公式 $C\approx 6ND$，指出固定算力下参数量 $N$ 和训练词数 $D$ 应同比例放大（约每参数配 20 个词）；但现代模型部署后推理次数极多，所以刻意用更小的参数量多训几倍数据，以一次性训练成本换取长期推理省显存、降延迟。
+\end{cnbox}
+
+% ============================================================================
+\section{Module 4: Vision \& Multimodal Pretraining}
+% ============================================================================
+
+\subsubsection*{SimCLR: Contrastive NT-Xent, Projection Head \& Temperature $\tau$}
+SimCLR creates two strongly augmented views (crop+resize + color distortion + Gaussian blur; crop alone cheats via color histograms), passes them through backbone $f \to h$ (2048D) and nonlinear MLP head $g \to z$, and minimizes NT-Xent with small $\tau=0.1$ ($e^1\approx 2.71$ vs.\ $e^{0.5}\approx 1.65$ at $\tau=1$, whereas $e^{10}\approx 22{,}026$ vs.\ $e^5\approx 148$ at $\tau=0.1$), performing \textbf{implicit hard-negative mining}. Requires large batches ($N=8192$) and Global BatchNorm (to stop intra-GPU batch cheating). \textbf{Downstream tasks must use $h$, NOT $z$} ($>10\%$ gain) because NT-Xent strips color/orientation info from $z$.
+\[
+  \ell_{i,j} = -\log\frac{\exp(\simfn(z_i,z_j)/\tau)}{\sum_{k=1}^{2N}\mathbb{I}_{[k\neq i]}\exp(\simfn(z_i,z_k)/\tau)}, \qquad \tau = 0.1
+\]
+\begin{cnbox}{Explanation}
+SimCLR 靠拉近同图不同增广视图、推远其他图来学视觉表征。重点记住两个考点：第一，预训练完必须扔掉投影头 $g$ 只用前一层 $h$，因为对比损失把颜色、方向等下游有用信息全从 $z$ 里洗掉了；第二，低温 $\tau=0.1$ 极大拉开了高相似度负样本的指数权重，专门重点推开长得最像正样本的“难负样本”。
+\end{cnbox}
+
+\subsubsection*{MoCo: Momentum Encoder \& Dynamic Queue}
+MoCo decouples negative dictionary size ($K=65{,}536$ FIFO queue) from GPU batch size. Only the query encoder $\theta_q$ updates via backpropagation; the key encoder updates slowly via \textbf{Exponential Moving Average (EMA)} with stop-gradient so historical keys stored in the queue remain consistent in feature space.
+\[
+  \theta_k \leftarrow m\,\theta_k + (1 - m)\,\theta_q \qquad (m = 0.999)
+\]
+\begin{cnbox}{Explanation}
+SimCLR 必须堆超大 batch 才有足够负样本，太费显存。MoCo 改用一个先进先出的特征队列存过去几万张图的旧特征，摆脱了大 batch 限制；但正因队列里存的是旧步数算出来的特征，Key 编码器不能直接反向传播剧烈变动，必须靠 $m=0.999$ 的超慢滑动平均保证新旧特征在同一个空间里不错位。
+\end{cnbox}
+
+\subsubsection*{SwAV: Online Clustering \& Sinkhorn-Knopp Equipartition}
+SwAV compares swapped cluster assignments between views without negative pairs: \textbf{Prototypes $C\in\mathbb{R}^{D\times K}$} ($K=3000$) are learnable weights updated by backprop, while \textbf{Target Codes $Q\in\mathbb{R}_+^{K\times B}$} are non-learnable soft targets (stop-grad) forced onto the \textbf{Transportation Polytope} $\{Q\mathbf{1}_B=\frac{1}{K}\mathbf{1}_K, Q^\top\mathbf{1}_K=\frac{1}{B}\mathbf{1}_B\}$ via 3 \textbf{Sinkhorn-Knopp} iterations (\emph{hand recipe: 1. divide each entry by its column sum; 2. divide by its row sum; repeat $3\times$}). Multi-crop ($2\times 224^2$ global + $V\times 96^2$ local) computes target codes from global views only.
+\[
+  \ell(z_t, q_s) = -\sum_{k=1}^K q_s^{(k)}\log p_t^{(k)},\quad p_t^{(k)} = \frac{\exp(z_t^\top c_k/\tau)}{\sum_{k'}\exp(z_t^\top c_{k'}/\tau)}; \qquad P^{(0)} = \exp(C^\top Z/\epsilon)
+\]
+\begin{cnbox}{Explanation}
+不用负样本时，网络最容易偷懒把所有图片全分到同一个聚类中心（坍缩）。SwAV 用 3 步 Sinkhorn-Knopp（交替按列和归一化、按行和归一化），在数学上强行把一个 batch 的样本平均分摊给所有 $K$ 个原型（均分约束），彻底堵死走捷径坍缩的路。
+\end{cnbox}
+
+\subsubsection*{BYOL \& SimSiam: Asymmetric Predictor + Stop-Gradient}
+\textbf{BYOL} uses positive pairs only: an online branch ($f_\theta, g_\theta$, extra \textbf{predictor $q_\theta$}) predicts the stop-gradient EMA target branch ($f_\xi, g_\xi$, no predictor, $\xi\leftarrow \tau\xi+(1-\tau)\theta$) under normalized MSE $\mathcal{L} = \|\overline{q_\theta}(z_\theta) - \overline{z}'_\xi\|_2^2 = 2 - 2\cos(q_\theta(z_\theta), z'_\xi)$. Removing the predictor causes collapse. \textbf{SimSiam} strips away negatives, large batches, and even EMA (serving as the conceptual hub: SimCLR w/o negs, BYOL w/o EMA, SwAV w/o clustering), keeping only a shared encoder $f$, bottleneck MLP predictor $h$ ($2048\to 512\to 2048$), and \textbf{stop-gradient} (EM alternating optimization):
+\[
+  \mathcal{L}_{\text{SimSiam}} = \frac{1}{2} D\big(p_1, \sg(z_2)\big) + \frac{1}{2} D\big(p_2, \sg(z_1)\big), \qquad D(p, z) = -\cos(p, z)
+\]
+\begin{cnbox}{Explanation}
+BYOL 和 SimSiam 证明了即使连负样本、聚类甚至动量编码器都不要，只要在线分支多一个预测头（Predictor）且目标分支加上梯度截断（Stop-Gradient），就能靠“不对称结构 + 类似 EM 交替更新”保住特征方差、避免坍缩。
+\end{cnbox}
+
+\subsubsection*{DINO, DINOv2 \& DINOv3: Self-Distillation \& Collapse Control}
+\textbf{DINO} performs student-teacher self-distillation $\min_{\theta_s} H(P_t(x), P_s(x))$ with teacher EMA + stop-grad + multi-crop; ViT \texttt{[CLS]} self-attention naturally emerges as object segmentation. It prevents both collapse modes via \textbf{Yin \& Yang}: \textbf{Centering} $P_t(x)=\softmax((g_t(x)-c)/\tau_t)$ ($c\leftarrow mc+(1-m)\bar{g}_t$) blocks \emph{mode collapse}, while \textbf{Sharpening} (low $\tau_t=0.04$) blocks \emph{uniform collapse}. \textbf{DINOv2} (1.1B) combines DINO + iBOT (masked patch CE) + KoLeo regularizer + \textbf{Sinkhorn-Knopp} (replacing EMA centering for billion-scale stability) + Sequence Packing + LVD-142M. \textbf{DINOv3} (7B) adds Axial RoPE + \textbf{Registers} (extra tokens absorbing global noise to clean dense maps).
+\begin{cnbox}{Explanation}
+DINO 最经典的考点是“阴阳防坍缩”：减滑动均值（Centering）防止所有图片都挤向同一个输出（单峰坍缩）；低温锐化（Sharpening）防止所有输出摊平成均匀分布（均匀坍缩），两者一正一反互相制约。DINOv2/v3 在此基础上引入 iBOT 局部块预测、Sinkhorn 稳定超大训练，以及 Registers 净化密集特征图。
+\end{cnbox}
+
+\subsubsection*{Masked Image Modeling: BEiT, SimMIM \& MAE}
+Masked Image Modeling reconstructs masked patches to learn rich visual features:
+\begin{itemize}
+  \item \textbf{BEiT}: Masks 40\% blockwise; feeds full sequence (visible + \texttt{[MASK]}) into ViT to predict 8192-vocab dVAE discrete tokens via cross-entropy (requires 2-stage tokenizer).
+  \item \textbf{SimMIM}: Masks 60\% randomly ($32^2$); feeds full sequence into encoder and uses a single linear head to predict raw RGB pixels via L1 loss.
+  \item \textbf{MAE}: Masks \textbf{75\% randomly} and uses an \textbf{asymmetric encoder-decoder}: the heavy ViT encoder processes \textbf{ONLY the 25\% visible patches} (no \texttt{[MASK]} tokens!), then a lightweight decoder reconstructs normalized raw pixels (MSE), cutting compute/memory by $>3\times$.
+\end{itemize}
+\begin{cnbox}{Explanation}
+自然图像相邻像素高度冗余，如果像文本那样只遮 15\%，靠周围像素插值就能猜出来；MAE 把掩码率拉到 75\% 逼迫模型理解全局语义，同时巧妙地把 \texttt{[MASK]} 占位符挡在重型编码器外面（编码器只算 25\% 可见块），直接省下 3 倍以上算力和显存。
+\end{cnbox}
+
+\subsubsection*{Vision-Language Pretraining: CLIP, CoCa \& EVA-CLIP}
+\textbf{CLIP} (400M pairs) aligns image and text embeddings via symmetric InfoNCE over cosine logits $S_{ij}=\exp(t)\frac{I_i^\top T_j}{\|I_i\|_2\|T_j\|_2}$ (requiring cross-GPU \texttt{AllGather} Softmax; ALIGN scales to 1.8B noisy alt-text). \textbf{CoCa} splits its text decoder with \textbf{causal masking} so \textbf{one single forward pass} computes both 1st-half unimodal contrastive embeddings ($\mathcal{L}_{\text{Con}}$) and 2nd-half multimodal captioning ($\mathcal{L}_{\text{Cap}}$), paired with two Attentional Poolers ($n_q=1$ vs.\ $256$). \textbf{EVA-01/02} upgrades MIM to reconstruct frozen CLIP patch features (63\% mask, 100\% unlabeled; EVA-02 adds \textbf{Sub-LN}, SwiGLU, 2D RoPE), and \textbf{EVA-CLIP} initializes giant CLIP vision towers with EVA weights for $5\text{--}10\times$ faster convergence.
+\[
+  \mathcal{L}_{\text{CLIP}} = \frac{1}{2N}\sum_{i=1}^N \left[-\log\frac{e^{S_{ii}}}{\sum_{j=1}^N e^{S_{ij}}} - \log\frac{e^{S_{ii}}}{\sum_{j=1}^N e^{S_{ji}}}\right], \qquad \mathcal{L}_{\text{EVA}} = -\frac{1}{|\mathcal{M}|}\sum_{i\in\mathcal{M}} \hat{z}_i^\top z_i^{\text{CLIP}}
+\]
+\begin{cnbox}{Explanation}
+CLIP 靠对称对比损失把图像和文本拉进同一个特征空间，开启了零样本分类；CoCa 靠因果掩码把对比学习和图像描述生成塞进同一次前向传播；EVA 则把掩码重建目标从底层像素升级为冻结 CLIP 的高层语义特征，再拿训好的 EVA 权重去初始化巨型 CLIP（EVA-CLIP），彻底解决巨型图文模型冷启动慢的痛点。
+\end{cnbox}
+
+\subsubsection*{SigLIP: Pairwise Sigmoid Loss \& Bias $b=-10$ (HW2 P1)}
+SigLIP replaces CLIP's global cross-GPU Softmax with independent pairwise binary logistic losses over all $|B|^2$ pairs ($s_{ij}=x_i^\top y_j$, $z_{ij}\in\{+1,-1\}$, $t=\exp(t')$ with $t'=\log 10$), enabling chunked ring communication with $O(\text{chunk})$ memory instead of $O(|B|^2)$. At $|B|=32{,}768$, there are $32{,}767$ negatives per positive: initializing $b=0$ produces a massive negative gradient ($G_-\approx 163{,}835$) that swamps positives, whereas initializing \textbf{$b=-10$} suppresses $\sigma(-10)\approx 4.5\times 10^{-5}$ ($G_-\approx 14.88$) so positives align first. \textbf{SigLiT} freezes ViT to reach 84.5\% IN-1K in 2 days on 4 TPUv4.
+\[
+  \mathcal{L}_{\text{SigLIP}} = \frac{1}{|B|}\sum_{i,j} \log\!\big(1 + \exp(-z_{ij}(t s_{ij} + b))\big), \qquad \frac{\partial \mathcal{L}_{\text{SigLIP}}}{\partial s_{ij}} = -\frac{t z_{ij}}{|B|}\sigma\!\big(-z_{ij}(t s_{ij} + b)\big)
+\]
+\begin{cnbox}{Explanation}
+SigLIP 把全局 Softmax 拆成逐对独立二分类，省掉了跨卡汇聚全部特征的通信开销。因为大 batch 下负样本对数是正样本的 3 万多倍，开局必须设负偏置 $b=-10$（先默认绝大多数图文都不匹配），把负样本梯度指数级压小，才不会把正样本淹没（详细 HW2 P1 两种正负号约定与数值计算见文末红框汇总）。
+\end{cnbox}
+
+% ============================================================================
+\section{Module 5: Variational Autoencoders (VAE, dVAE, VQ-VAE \& Continuous LDMs)}
+% ============================================================================
+
+\subsubsection*{Continuous VAE: ELBO, Reverse KL, Reparameterization \& Gaussian KL}
+Direct maximum likelihood $\log p_\theta(x)$ fails because integrating over latent $z$ makes the true posterior $p_\theta(z|x)$ intractable. VAE introduces a Gaussian encoder $q_\phi(z|x)=\mathcal{N}(\mu_\phi,\sigma_\phi^2 I)$ and maximizes the Evidence Lower Bound (ELBO). A Gaussian decoder $p_\theta(x|z)=\mathcal{N}(x\mid\hat{x},\sigma^2 I)$ yields MSE reconstruction loss ($-\log p_\theta\propto\|x-\hat{x}\|_2^2$); a Bernoulli decoder yields BCE. VAE uses \textbf{Reverse KL} $D_{\text{KL}}(q_\phi\|p_\theta)$ because expectations are over tractable $q_\phi$ and it is mode-seeking (zero-forcing). To backpropagate through random sampling, the \textbf{Reparameterization Trick} writes $z = \mu_\phi(x) + \sigma_\phi(x)\odot \epsilon$ ($\epsilon\sim\mathcal{N}(0,I)$).
+\[
+  \text{ELBO} = \mathbb{E}_{q_\phi}[\log p_\theta(x|z)] - D_{\text{KL}}\big(q_\phi(z|x)\,\|\,p_\theta(z)\big), \qquad \mathcal{L}_{\text{KL}} = -\frac{1}{2}\sum_{j=1}^J \Big(1 + \log(\sigma_j^2) - \sigma_j^2 - \mu_j^2\Big)
+\]
+\begin{proofbox}{ELBO Derivation \& 3-Step Closed-Form Gaussian KL Proof}
+\textbf{1. Starting from $D_{\text{KL}}(q_\phi(z|x)\,\|\,p_\theta(z|x))$}:
+\[
+  D_{\text{KL}}(q_\phi\|p_\theta(z|x)) = \mathbb{E}_{q_\phi}\!\left[\log\frac{q_\phi(z|x)p_\theta(x)}{p_\theta(x|z)p_\theta(z)}\right] = \log p_\theta(x) + D_{\text{KL}}(q_\phi\|p_\theta(z)) - \mathbb{E}_{q_\phi}[\log p_\theta(x|z)] \ge 0
+\]
+Rearranging gives $\log p_\theta(x) \ge \text{ELBO}$. (Equivalently, $\log p_\theta(x) = \mathbb{E}_{q_\phi}[\log\frac{p_\theta(x,z)}{q_\phi(z|x)}] + D_{\text{KL}}(q_\phi\|p_\theta(z|x))$.)\\[3pt]
+\textbf{2. Closed-Form Gaussian KL}: For $q=\mathcal{N}(\mu_q,\sigma_q^2)$ and $p=\mathcal{N}(\mu_p,\sigma_p^2)$, expand $\mathbb{E}_q[\log(q/p)]$ using $\mathbb{E}_q[(z-\mu_q)^2]=\sigma_q^2$ and $\mathbb{E}_q[(z-\mu_p)^2] = \mathbb{E}_q[(z-\mu_q+\mu_q-\mu_p)^2] = \sigma_q^2 + (\mu_q-\mu_p)^2$:
+\[
+  D_{\text{KL}}(q\,\|\,p) = \log\frac{\sigma_p}{\sigma_q} + \frac{\sigma_q^2 + (\mu_q-\mu_p)^2}{2\sigma_p^2} - \frac{1}{2} \;\;\xrightarrow{\mu_p=0,\sigma_p=1}\;\; -\frac{1}{2}\big(1 + \log\sigma_q^2 - \sigma_q^2 - \mu_q^2\big)
+\]
+Sanity check: plugging in $\mu_j=0, \sigma_j=1$ gives $\mathcal{L}_{\text{KL}}=0$.
+\end{proofbox}
+\begin{cnbox}{Explanation}
+直接算真实后验 $p_\theta(z|x)$ 需要算高维积分根本算不出，VAE 用已知的高斯编码器 $q_\phi(z|x)$ 去逼近它，最大化可算下界 ELBO（第一项管图像重建清晰，第二项高斯 KL 把潜变量分布拉向标准正态 $\mathcal{N}(0,I)$）。因为随机采样节点不可导，重参数化把随机噪声 $\epsilon$ 拎到外部，让梯度顺着确定性的 $\mu+\sigma\odot\epsilon$ 顺利流回编码器。
+\end{cnbox}
+
+\subsubsection*{dVAE \& Gumbel-Softmax}
+Discrete VAE (used in DALL-E 1 and BEiT) encodes images into categorical latent codes $z\in\{0,1\}^K$. \textbf{Gumbel-Max} samples $z=\text{one\_hot}(\argmax_k(\ell_k+g_k))$ with $g_k=-\log(-\log u_k)$; \textbf{Gumbel-Softmax} relaxes $\argmax$ into differentiable probabilities $y_k$ ($\tau\to\infty$ uniform, $\tau\to 0^+$ one-hot), paired with Straight-Through $z_{\text{ST}} = y + \sg[z_{\text{hard}}-y]$ and uniform-prior KL (BEiT resizes $112^2\xrightarrow{/8}14^2$ tokens to match ViT's $224/16=14^2$ patches).
+\[
+  y_k = \frac{\exp((\ell_k+g_k)/\tau)}{\sum_j \exp((\ell_j+g_j)/\tau)}, \qquad D_{\text{KL}}(q_\phi\|p_{\text{unif}}) = \sum_{k=1}^K q_\phi(k|x)\log\frac{q_\phi(k|x)}{1/K}
+\]
+\begin{cnbox}{Explanation}
+dVAE 想把图像编码成离散词表但又想保留反向传播，于是用 Gumbel-Softmax 把硬性的“取最大”软化成带温度 $\tau$ 的可导概率分布。它的均匀先验 KL 能防止码本出现死码，但痛点是训练用软混合、推理用硬 one-hot（存在松弛落差），导致重建边缘偏糊且温度退火极难调。
+\end{cnbox}
+
+\subsubsection*{VQ-VAE \& Straight-Through Estimator (STE)}
+VQ-VAE avoids Gumbel annealing by mapping encoder output $E(x)$ deterministically to its nearest codebook vector $k=\argmin_i\|E(x)-e_i\|_2$. Because $\argmin$ has zero gradient, it applies the \textbf{Straight-Through Estimator} $z_q = E(x) + \sg[e_k - E(x)]$ to copy decoder gradients directly to $E(x)$. An alternative EMA codebook updates $N_i^{(t)}=\gamma N_i^{(t-1)}+(1-\gamma)n_i^{(t)}$, $m_i^{(t)}=\gamma m_i^{(t-1)}+(1-\gamma)\sum z_{e,i,j}^{(t)}$, $e_i^{(t)}=m_i^{(t)}/N_i^{(t)}$ to mitigate codebook collapse (dead codes).
+\[
+  \mathcal{L}_{\text{VQ-VAE}} = \underbrace{\|x - D(z_q)\|_2^2}_{\text{Recon (STE)}} + \underbrace{\|\sg[E(x)] - e_k\|_2^2}_{\text{Codebook VQ}} + \underbrace{\beta \|E(x) - \sg[e_k]\|_2^2}_{\text{Commitment}}
+\]
+\begin{cnbox}{Explanation}
+VQ-VAE 训练和推理全程用真正的离散码本，重建远比 dVAE 锐利。它的三项损失各司其职：重建项靠直通估计器（前向传离散码本、反向把梯度直接拷给编码器）同时训编解码器；码本项锁死编码器，把码本拉向特征；承诺项锁死码本，防止编码器输出乱跑。主要风险是码本坍缩（大量码本向量从未被选中更新），需靠 EMA 或 FSQ/LFQ 缓解。
+\end{cnbox}
+
+\subsubsection*{Continuous LDM VAEs: Tiny $\beta$, Variance Mismatch \& Affine Standardization (HW2 P2)}
+Modern Latent Diffusion Models (SD1.x, SDXL, FLUX.1) prefer \textbf{Continuous VAEs} over discrete dVAE/VQ-VAE because they avoid irreversible quantization error on fine textures and preserve a smooth Euclidean manifold required by diffusion scores $\nabla_z\log p_t(z)$. Training uses $\mathcal{L}_{\text{VAE}} = \|x-\hat{x}\|_1 + \lambda_p\mathcal{L}_{\text{LPIPS}} + \lambda_{\text{adv}}\mathcal{L}_{\text{adv}} + \beta D_{\text{KL}}(q_\phi\|\mathcal{N}(0,I))$ (PatchGAN enabled only after $\sim$50k warmup; deterministic $z_{\text{diff}} = s\cdot\mu_\phi(x)$ at diffusion time, decoded via $z_{\text{diff}}/s+\mu$). Setting tiny $\beta\sim 10^{-6}$ avoids blurry reconstructions, but leaves raw latents with high variance ($\sigma_0^2\approx 30$) and non-zero mean $\mu$, requiring affine standardization:
+\begin{itemize}
+  \item \textbf{SD 1.x / 2.x}: $64\times 64\times 4$ ($f=8, C=4$, $48\times$ compression from $8\times 8\times 3=192$ RGB to $4$), $z_{\text{norm}} = z_0 \times 0.18215$.
+  \item \textbf{SDXL}: $128\times 128\times 4$ ($f=8, C=4$, $48\times$), $z_{\text{norm}} = z_0 \times 0.13025$.
+  \item \textbf{FLUX.1}: $128\times 128\times 16$ ($f=8, C=16$, $12\times$ compression; $2\times 2$ DiT patchify gives $4096$ tokens of dim $64$), $z_{\text{norm}} = (z_0 - 0.1159)\times 0.3611$.
+\end{itemize}
+\[
+  \Var(z_t) = 1 + \bar{\alpha}_t(\sigma_0^2 - 1), \qquad \text{SNR}_{\text{actual}}(t) = \sigma_0^2 \frac{\bar{\alpha}_t}{1-\bar{\alpha}_t}
+\]
+\begin{cnbox}{Explanation}
+扩散模型必须用连续 VAE 才能保住高清纹理并提供可微的欧氏空间。为了不把图重建糊，SD/FLUX 把 KL 权重 $\beta$ 压到极小（$10^{-6}$），代价是原始潜变量方差飙到约 30 且均值不为 0。如果不做平移缩放标准化就直接送进扩散加噪，终点 $t\to 1$ 仍会残留原图信号，解码漏加均值还会导致整图偏色（详细 HW2 P2 推导见文末红框汇总）。
+\end{cnbox}
+
+% ============================================================================
+\section{Module 6: Diffusion Models --- DDPM, DDIM, Score Matching \& SDEs}
+% ============================================================================
+
+\subsubsection*{DDPM: Forward Chain, Revised ELBO \& Exact Reverse Posterior}
+DDPM gradually corrupts clean data $x_0$ via a forward Markov chain $q(x_t|x_{t-1})=\mathcal{N}(x_t\mid \sqrt{\alpha_t}\,x_{t-1}, (1-\alpha_t)I)$ with $\alpha_t = 1-\beta_t$ and $\bar{\alpha}_t = \prod_{i=1}^t \alpha_i$, then trains a U-Net $\hat{\epsilon}_\theta(x_t,t)$ to predict the added noise. \textbf{Latent Diffusion / Stable Diffusion} runs this exact process inside a VAE latent $z$, conditioning the 860M U-Net on CLIP ViT-L/14 text embeddings $\tau_\theta(y)$ via Cross-Attention ($Q=\varphi_i(z_t)W_Q$, $K=\tau_\theta(y)W_K$, $V=\tau_\theta(y)W_V$).
+\[
+  x_t = \sqrt{\bar{\alpha}_t}\,x_0 + \sqrt{1-\bar{\alpha}_t}\,\epsilon_0, \qquad x_{t-1} = \frac{1}{\sqrt{\alpha_t}}\!\left(x_t - \frac{1-\alpha_t}{\sqrt{1-\bar{\alpha}_t}}\hat{\epsilon}_\theta(x_t,t)\right) + \sigma_q(t)z,\quad \sigma_q^2(t) = \frac{(1-\alpha_t)(1-\bar{\alpha}_{t-1})}{1-\bar{\alpha}_t}
+\]
+\begin{proofbox}{Complete Step-by-Step DDPM Derivations (Zero Skipped Algebra)}
+\textbf{1. Why $\sqrt{\alpha_t}$ and $\sqrt{1-\alpha_t}$?} For $x_t = a x_{t-1} + b\epsilon$, unrolling gives $\Var(x_t) \to \frac{b^2}{1-a^2}$; stabilizing at unit variance requires $a^2+b^2=1$.\\[3pt]
+\textbf{2. Revised ELBO Telescoping Proof}: Unconditioned $q(x_{t-1}|x_t)$ is intractable. Conditioning on $x_0$ via Markov + Bayes ($q(x_t|x_{t-1},x_0)=\frac{q(x_{t-1}|x_t,x_0)q(x_t|x_0)}{q(x_{t-1}|x_0)}$) creates a telescoping product $\prod_{t=2}^T \frac{q(x_{t-1}|x_0)}{q(x_t|x_0)} = \frac{q(x_1|x_0)}{q(x_T|x_0)}$ that cancels $q(x_1|x_0)$:
+\[
+  \text{ELBO} = \mathbb{E}_{q(x_1|x_0)}[\log p_\theta(x_0|x_1)] - D_{\text{KL}}\big(q(x_T|x_0)\,\|\,p(x_T)\big) - \sum_{t=2}^T \mathbb{E}_{q(x_t|x_0)}\!\Big[D_{\text{KL}}\big(q(x_{t-1}|x_t,x_0)\,\|\,p_\theta(x_{t-1}|x_t)\big)\Big]
+\]
+\textbf{3. Exact Posterior via Completing the Square}: Expand $\log q(x_{t-1}|x_t,x_0) = -\frac{1}{2}[\frac{(x_t-\sqrt{\alpha_t}x_{t-1})^2}{1-\alpha_t} + \frac{(x_{t-1}-\sqrt{\bar{\alpha}_{t-1}}x_0)^2}{1-\bar{\alpha}_{t-1}}] + C$:
+\[
+  \frac{1}{\sigma_q^2(t)} = \frac{\alpha_t}{1-\alpha_t} + \frac{1}{1-\bar{\alpha}_{t-1}} = \frac{1-\bar{\alpha}_t}{(1-\alpha_t)(1-\bar{\alpha}_{t-1})}, \qquad \mu_q(x_t,x_0) = \frac{(1-\bar{\alpha}_{t-1})\sqrt{\alpha_t}}{1-\bar{\alpha}_t}\,x_t + \frac{(1-\alpha_t)\sqrt{\bar{\alpha}_{t-1}}}{1-\bar{\alpha}_t}\,x_0
+\]
+\textbf{4. $\epsilon$-Prediction \& ELBO Weights}: Substituting $x_0=\frac{x_t-\sqrt{1-\bar{\alpha}_t}\epsilon_0}{\sqrt{\bar{\alpha}_t}}$ and $\frac{\sqrt{\bar{\alpha}_{t-1}}}{\sqrt{\bar{\alpha}_t}}=\frac{1}{\sqrt{\alpha_t}}$ reduces the $x_t$ coeff via $\frac{\alpha_t(1-\bar{\alpha}_{t-1})+(1-\alpha_t)}{(1-\bar{\alpha}_t)\sqrt{\alpha_t}}=\frac{1}{\sqrt{\alpha_t}}$, giving $\mu_q(x_t,\epsilon_0)$ above. Equal-variance KL $\frac{1}{2\sigma_q^2}\|\mu_q-\mu_\theta\|_2^2$ yields exact ELBO weights $\frac{(1-\alpha_t)^2\bar{\alpha}_{t-1}}{2\sigma_q^2(1-\bar{\alpha}_t)^2}\|\hat{x}_\theta-x_0\|_2^2$ or $\frac{(1-\alpha_t)^2}{2\sigma_q^2(1-\bar{\alpha}_t)\alpha_t}\|\hat{\epsilon}_\theta-\epsilon_0\|_2^2$ (dropped in simple DDPM loss).\\
+\textbf{Train vs.\ Sample}: \textbf{Train}: sample $x_0, t\sim\text{Uniform}\{1,\dots,T\}, \epsilon\sim\mathcal{N}(0,I)\to x_t\to\min\|\epsilon-\hat{\epsilon}_\theta(x_t,t)\|_2^2$. \textbf{Sample}: $x_T\sim\mathcal{N}(0,I)$; for $t=T\dots 1$: $z\sim\mathcal{N}(0,I)$ if $t>1$ else $0$, update $x_{t-1}$.
+\end{proofbox}
+\begin{cnbox}{Explanation}
+DDPM 干的事情是“前向逐步加高斯噪声把图毁成纯噪声，反向训练神经网络一步步预测噪声把图还原出来”。前向系数取带根号的 $\sqrt{\alpha_t}$ 和 $\sqrt{1-\alpha_t}$ 是为了让平方和等于 $1$、每步方差恒稳在 $1$；推导逆向分布时必须把原图 $x_0$ 加进条件里，这样才能把不可解的逆转移变成两个已知高斯的乘积，直接配方解出精确的均值 $\mu_q$ 和方差 $\sigma_q^2$。
+\end{cnbox}
+
+\subsubsection*{DDIM: Non-Markovian Moment Matching, Strided Sampling \& Inversion}
+Because $\mathcal{L}_{\text{DDPM}}$ depends \textbf{only} on single-step marginals $q(x_t|x_0)$, DDIM constructs a non-Markovian chain with identical marginals and reuses pretrained $\hat{\epsilon}_\theta$ with zero retraining. Setting $\eta=0$ ($\sigma_{t\to s}=0$) removes stochasticity, turning sampling into a deterministic Probability Flow ODE capable of 20--50 step generation ($s=0 \implies x_0=\hat{x}_0$) and deterministic \textbf{DDIM Inversion} ($s<t$): $x_t = \sqrt{\bar{\alpha}_t}\hat{x}_0 + \sqrt{1-\bar{\alpha}_t}\hat{\epsilon}_\theta(x_s,s)$. When coding strided sampling on subsequence $\tau=[1,21,\dots,981]$, always pass original $t=\tau_i$ (NOT loop index $i$!) into $\hat{\epsilon}_\theta(x_{\tau_i},\tau_i)$ and set $\bar{\alpha}_0 \equiv 1$.
+\[
+  x_s = \sqrt{\bar{\alpha}_s}\,\hat{x}_0(x_t,t) + \sqrt{1-\bar{\alpha}_s-\sigma_{t\to s}^2}\,\hat{\epsilon}_\theta(x_t,t) + \sigma_{t\to s}\,z, \qquad \hat{x}_0 = \frac{x_t - \sqrt{1-\bar{\alpha}_t}\hat{\epsilon}_\theta}{\sqrt{\bar{\alpha}_t}}
+\]
+\begin{proofbox}{DDIM Linear Ansatz \& Moment Matching Derivation}
+Postulate $x_{t-1} = A_t x_0 + B_t x_t + \sigma_t \epsilon$ ($\epsilon\sim\mathcal{N}(0,I), \epsilon\perp x_t$). Plug in $x_t = \sqrt{\bar{\alpha}_t}x_0 + \sqrt{1-\bar{\alpha}_t}\epsilon_t$ and match $q_\sigma(x_{t-1}|x_0) = \mathcal{N}(\sqrt{\bar{\alpha}_{t-1}}x_0, (1-\bar{\alpha}_{t-1})I)$:
+\begin{enumerate}
+  \item \textbf{Mean}: $A_t + B_t\sqrt{\bar{\alpha}_t} = \sqrt{\bar{\alpha}_{t-1}} \implies A_t = \sqrt{\bar{\alpha}_{t-1}} - B_t\sqrt{\bar{\alpha}_t}$.
+  \item \textbf{Variance}: $B_t^2(1-\bar{\alpha}_t) + \sigma_t^2 = 1-\bar{\alpha}_{t-1} \implies B_t = \sqrt{\frac{1-\bar{\alpha}_{t-1}-\sigma_t^2}{1-\bar{\alpha}_t}}$ (requires $\sigma_t^2\le 1-\bar{\alpha}_{t-1}$).
+\end{enumerate}
+For strided jumps $t\to s < t$, $\sigma_{t\to s}(\eta) = \eta\sqrt{\frac{1-\bar{\alpha}_s}{1-\bar{\alpha}_t}}\sqrt{1-\frac{\bar{\alpha}_t}{\bar{\alpha}_s}}$ ($\eta=1, s=t-1$ recovers exact DDPM).
+\end{proofbox}
+\begin{cnbox}{Explanation}
+DDPM 采样要跑 1000 步太慢了。DDIM 钻了个数学空子：DDPM 的训练损失只抽查任意时刻的边缘分布 $q(x_t|x_0)$，压根不管中间是不是一步步马尔可夫转移。于是 DDIM 用矩匹配（令两边均值方差相等）造出一条可以直接跳步的非马尔可夫路径，不重新训练就能直接复用原网络 20 步出图，且 $\eta=0$ 时完全确定可逆，能把真图反演回初始噪声做编辑。
+\end{cnbox}
+
+\subsubsection*{Score Matching (ESM, ISM, DSM) \& Langevin Dynamics}
+MLE fixes data $x$ and optimizes parameters $\theta$ via the ordinary score $\nabla_\theta\log p_\theta(x)$, whereas sampling fixes $\theta$ and moves $x$ via \textbf{Stein's Score} $s_\theta(x)\approx \nabla_x\log p(x)$, which kills the intractable partition constant $\log Z_\theta$. \textbf{Langevin MCMC} adds noise $\sqrt{2\tau}z_t$ so sampling covers the full distribution instead of collapsing to one mode. Implicit Score Matching $J_{\text{ISM}}=\mathbb{E}[\Tr(\nabla_x s_\theta(x))+\frac{1}{2}\|s_\theta(x)\|^2]$ is $O(D)$ slow \emph{and} gives zero guidance in empty/low-density space. \textbf{Denoising Score Matching (DSM)} perturbs data $x = x' + \sigma z$ so targets point back toward the manifold; NCSN uses geometric noise levels $\sigma_1>\dots>\sigma_L$ ($\lambda(\sigma_i)=\sigma_i^2$) with Annealed Langevin $x_{t+1}=x_t+\frac{\alpha_i}{2}s_\theta(x_t,\sigma_i)+\sqrt{\alpha_i}z_t$ ($\alpha_i=\epsilon\sigma_i^2/\sigma_L^2$).
+\[
+  \nabla_x \log q_\sigma(x|x') = -\frac{x-x'}{\sigma^2} = -\frac{z}{\sigma}, \qquad J_{\text{DSM}} = \mathbb{E}\!\left[\frac{1}{2}\left\|s_\theta(x'+\sigma z, \sigma) + \frac{z}{\sigma}\right\|_2^2\right]
+\]
+\begin{cnbox}{Explanation}
+直接学概率密度 $p(x)$ 会卡在算不出的归一化分母 $Z_\theta$ 上；改学对输入 $x$ 的对数梯度（Stein Score），求导直接把常数 $\log Z_\theta$ 消成 0。为了避开 ISM 算雅可比迹太慢、且空白低密度区没有梯度指引的双重缺陷，DSM 往真图上加多尺度高斯噪声，强迫网络学会“从任意噪声点指回真实数据流形”的向量场。
+\end{cnbox}
+
+\subsubsection*{Exact DDPM = DSM Equivalence, VP/VE-SDEs \& Solvers}
+Predicting DDPM noise $\hat{\epsilon}_\theta$ is mathematically identical to Denoising Score Matching up to a time weight. Taking $\Delta t\to 0$ turns discrete DDPM into continuous \textbf{VP-SDE} and discrete SMLD into \textbf{VE-SDE} (equivalent up to rescaling), both reversed by Anderson's formula. Numerical solvers include Euler ($O(h)$), \textbf{RK-4} ($O(h^4)$): $x_{i+1}=x_i+\frac{h}{6}(k_1+2k_2+2k_3+k_4)$ with $k_1=f(t_i,x_i)$, $k_2=f(t_i+\frac{h}{2},x_i+\frac{h}{2}k_1)$, $k_3=f(t_i+\frac{h}{2},x_i+\frac{h}{2}k_2)$, $k_4=f(t_i+h,x_i+hk_3)$, \textbf{Predictor-Corrector} (VP Pred $x_{i-1}=\frac{1}{\sqrt{1-\beta_i}}[x_i+\beta_i s_\theta]+\sqrt{\beta_i}z_i$ or VE Pred $x_i+(\sigma_i^2-\sigma_{i-1}^2)s_\theta+\sqrt{\sigma_i^2-\sigma_{i-1}^2}z$, followed by $M$ Langevin steps $x_{i-1}\leftarrow x_{i-1}+\epsilon_{i-1}s_\theta+\sqrt{2\epsilon_{i-1}}z$), and DPM-Solver ($\approx$10 steps).
+\[
+  s_\theta(x_t,t) = -\frac{\hat{\epsilon}_\theta(x_t,t)}{\sqrt{1-\bar{\alpha}_t}} \implies \mathcal{L}_{\text{DSM}}^{(t)} = \frac{1}{1-\bar{\alpha}_t}\mathcal{L}_{\text{DDPM}}^{(t)}, \qquad \text{Rev SDE: } dx = \big[f(x,t) - g(t)^2\nabla_x\log p_t(x)\big]dt + g(t)\,d\bar{w}
+\]
+\begin{proofbox}{Continuous-Time VP-SDE \& VE-SDE Limits}
+\begin{itemize}
+  \item \textbf{VP-SDE (Continuous DDPM)}: From $x_i=\sqrt{1-\beta(t)\Delta t}\,x_{i-1}+\sqrt{\beta(t)\Delta t}\,z$, Taylor $\sqrt{1-u}\approx 1-\frac{u}{2}$ and $dw\sim\sqrt{\Delta t}\,z$ yield Forward $dx=-\frac{1}{2}\beta(t)x\,dt+\sqrt{\beta(t)}\,dw$ and Reverse $dx=-\beta(t)[\frac{1}{2}x+\nabla_x\log p_t(x)]dt+\sqrt{\beta(t)}\,d\bar{w}$.
+  \item \textbf{VE-SDE (Continuous SMLD)}: From $x_i=x_{i-1}+\sqrt{\Delta[\sigma(t)^2]}\,z$, Forward $dx=\sqrt{\frac{d[\sigma(t)^2]}{dt}}\,dw$ and Reverse $dx=-\frac{d[\sigma(t)^2]}{dt}\nabla_x\log p_t(x)\,dt+\sqrt{\frac{d[\sigma(t)^2]}{dt}}\,d\bar{w}$.
+\end{itemize}
+\end{proofbox}
+\begin{cnbox}{Explanation}
+这一节把全课所有扩散模型大一统了：DDPM 预测噪声本质上就是学带缩放系数的 Score Function；把离散步长取极限 $\Delta t\to 0$（对根号做一阶泰勒展开），DDPM 变成方差守恒的 VP-SDE，SMLD 变成方差递增的 VE-SDE，两者代入 Anderson 公式就能直接写出反向生成方程，再用 RK-4 或 Predictor-Corrector 数值求解器高效采样。
+\end{cnbox}
+
+% ============================================================================
+\section{Module 7: Vision-Language Models (VLMs \& Modern MLLMs)}
+% ============================================================================
+
+\subsubsection*{Early VLM Alignment: ViLT, ALBEF \& BLIP}
+Early VLMs explored how to fuse visual and textual modalities before large frozen LLMs:
+\begin{itemize}
+  \item \textbf{ViLT}: Replaces heavy vision backbones with a linear $32^2$ patch projection fed directly alongside text into one single Transformer (ITM + MLM + Word-Patch OT); fast, but resolution-bound ($O(N^2)$) with a capacity bottleneck.
+  \item \textbf{ALBEF (Align Before Fuse)}: Runs 12L ViT + 6L Text encoder aligned by ITC (with hard negatives) \emph{before} a 6L Cross-Attention fusion encoder (ITM + MLM), plus \textbf{Momentum Distillation} ($m=0.995$) to learn from noisy web captions.
+  \item \textbf{BLIP}: Mixture of Encoder-Decoder (MED) sharing cross-attention across 3 modes (Unimodal ITC, Image-grounded ITM, Causal LM), plus \textbf{CapFilt}: the Captioner generates synthetic captions $\to$ the ITM Filter discards noisy web \& synthetic pairs $\to$ retrain on cleaned data.
+\end{itemize}
+\begin{cnbox}{Explanation}
+早期多模态模型在“检索快但推理弱（双塔）”和“推理强但慢（融合编码）”之间找平衡：ALBEF 先把图文特征对齐再送进交叉注意力融合，并用动量蒸馏抗网页脏标注；BLIP 进一步统一理解与生成，还用 CapFilt 让模型自己生成新描述并用匹配过滤器洗数据。
+\end{cnbox}
+
+\subsubsection*{Frozen-LLM Bridges: Flamingo vs.\ BLIP-2 (Q-Former)}
+Both models freeze pretrained vision encoders and LLMs to prevent catastrophic forgetting, differing along two exact axes --- \textbf{Compression Bridge} vs.\ \textbf{Injection Mechanism}:
+\begin{itemize}
+  \item \textbf{Flamingo}: Bridge = Perceiver Resampler (64 queries); Injection = \textbf{Internal} $\tanh(\alpha)$ Gated Cross-Attention interleaved \emph{inside} frozen Chinchilla-70B ($\alpha=0$ init keeps step-0 LLM intact). Excels at interleaved multi-image few-shot learning and video.
+  \item \textbf{BLIP-2}: Bridge = external \textbf{Q-Former} (32 queries); Injection = \textbf{External} Linear Projection feeding soft visual prompts into the untouched LLM ($54\times$ fewer trainable params than Flamingo-80B). Stage 1 trains Q-Former without the LLM using \textbf{3 Self-Attention Masks}: (1) \textbf{ITC (Unimodal)}: queries see queries, text sees text (no leak); (2) \textbf{ITG (Multimodal Causal)}: text sees all queries + previous text only; (3) \textbf{ITM (Bidirectional)}: all queries and text attend freely.
+\end{itemize}
+\begin{cnbox}{Explanation}
+Flamingo 和 BLIP-2 都把视觉塔和大语言模型冻住防遗忘：Flamingo 选择把门控交叉注意力插进大模型\textbf{内部}（靠 $\tanh(0)=0$ 保证开局不破坏原语言能力）；BLIP-2 完全不动大模型，只在\textbf{外部}挂一个 32-query 的 Q-Former 瓶颈浓缩视觉信息，靠第一阶段三种掩码同步学好对齐、生成与细粒度匹配，用少 54 倍的可训参数反超 Flamingo。
+\end{cnbox}
+
+\subsubsection*{LLaVA, Qwen-VL \& InternVL 1.5}
+Modern instruction-tuned MLLMs replace complex cross-attention bridges with lightweight connectors and dynamic tiling:
+\begin{itemize}
+  \item \textbf{LLaVA / 1.5}: CLIP ViT-L/14 + simple 2-layer MLP projector + Vicuna trained on 158K GPT-4 synthetic instructions (Stage 1 projector only $\to$ Stage 2 projector + LLM; LLaVA-1.5-HD adds grid tiles + thumbnail).
+  \item \textbf{Qwen-VL}: OpenCLIP ViT-bigG (1.9B) + Qwen-7B + 1-layer cross-attention VL Adapter compressing visual features to 256 tokens with 2D absolute PE ($224^2\to 448^2$ multitask $\to$ SFT \texttt{<box>}).
+  \item \textbf{InternVL 1.0 $\to$ 1.5}: 1.0 scaled ViT to 6B; 1.5 replaces QLLaMA with \textbf{Dynamic High-Resolution} ($448^2$ tiles up to 40 + thumbnail) + \textbf{2$\times$2 Pixel Shuffle} ($4\times$ visual token reduction) + MLP.
+\end{itemize}
+\begin{cnbox}{Explanation}
+LLaVA 证明了只要指令微调数据够好，一个极简的两层 MLP 就能把视觉特征接进大模型；InternVL 1.5 则确立了高清多模态的标配方案——按原图比例动态切块，再通过 $2\times 2$ 像素重排（Pixel Shuffle）把空间折叠进通道，直接把视觉 token 数砍掉 4 倍，兼顾高清 OCR 细节与计算效率。
+\end{cnbox}
+
+\subsubsection*{DeepSeek-VL1 \& DeepSeek-VL2}
+\textbf{DeepSeek-VL1} solves the low-res semantics vs.\ high-res OCR trade-off with a hybrid dual encoder: SigLIP-L ($384^2\to 24\times 24$, global semantics) + SAM-B ($1024^2\to 64\times 64$ downsampled to $24\times 24$, fine OCR/geometry) concatenated along channels $\to$ 576 tokens, trained with a 3:7 VL:text ratio to prevent catastrophic forgetting. \textbf{DeepSeek-VL2} switches to a single SigLIP-SO400M-384 ($27\times 27$ patches/tile $\xrightarrow{2\times 2\text{ pixel shuffle}} \mathbf{14\times 14}$ tokens/tile) with dynamic $384^2$ tiling (disabled for $>2$ images), paired with \textbf{DeepSeekMoE} (Tiny 3B/1B, Small 16B/2.8B, Base 27B/4.5B) + \textbf{MLA ($d_c=512$)} and 70:30 VL:text mix.
+\begin{cnbox}{Explanation}
+DeepSeek-VL1 把看懂语义的 SigLIP 和擅长高清边缘/文字的 SAM 在通道维拼在一起，做到不增加序列长度（仍为 576 tokens）却同时具备语义和 OCR 能力；VL2 则升级为动态切块 + 像素重排 + MoE + MLA，并用混合纯文本数据防止多模态微调后把语言推理能力忘光。
+\end{cnbox}
+
+\subsubsection*{Qwen2-VL, Qwen2.5-VL \& Qwen3-VL: Native Dynamic ViT \& Interleaved M-RoPE}
+Standard 1D RoPE fails on 2D grids (end of row 1 looks adjacent to start of row 2); \textbf{2D-RoPE} splits $v'=[\RoPE(v_h,h),\allowbreak \RoPE(v_w,w)]$. \textbf{M-RoPE} assigns 3D IDs \texttt{(T,H,W)}: Text uses \texttt{(1,1,1)}, \texttt{(2,2,2)} (=1D RoPE); Image freezes $T$ as \texttt{(4,1,1)}, \texttt{(4,1,2)}, \texttt{(4,2,1)}, \texttt{(4,2,2)}; Video increments $T$ per frame.
+\begin{itemize}
+  \item \textbf{Qwen2-VL}: Resizes $H,W$ to nearest multiple of $28=2\times 14$ ($224^2\to 16^2=256$ patches $\xrightarrow{2\times 2} 64+2=\mathbf{66}$ tokens); uses chunked M-RoPE (\texttt{1--40:T, 41--80:H, 81--120:W}, causing spectral bias; frame-index $T$).
+  \item \textbf{Qwen2.5-VL}: Native dynamic ViT with \textbf{Window Attention} (max $112^2=8\times 8$ patches $\to 4\times 4=16$ LLM tokens; full attention only at 4 blocks \texttt{\{7,15,23,31\}}) + \textbf{Absolute Wall-Clock Time $T$} in M-RoPE (Conv3D 2x temporal merge, Dynamic FPS) + ViT frozen during SFT/DPO.
+  \item \textbf{Qwen3-VL}: Dense \& MoE (up to 235B-A22B), 256K ctx, SigLIP-2 + 2D-RoPE. Key upgrades: (1) \textbf{Interleaved M-RoPE} \texttt{(t,h,w,t,h,w,\dots)} gives all 3 axes both high \& low frequencies (eliminating spectral bias); (2) \textbf{DeepStack} injects multi-level intermediate ViT features into the first 3 LLM layers; (3) replaces absolute-time M-RoPE with \textbf{Explicit Textual Timestamps} (\texttt{<3.0 seconds>}); (4) sqrt-normalized loss + Multimodal Necessity CoT filter + RL (SAPO).
+\end{itemize}
+\begin{cnbox}{Explanation}
+Qwen-VL 三代演进是期末多模态绝对重头戏：Qwen2-VL 用 28 倍数原生动态分辨率和 M-RoPE 统一图文视频；Qwen2.5-VL 在 ViT 内部改用局部窗口注意力（仅留 4 层全局注意力）解决大图算力爆炸，并把时间维 $T$ 改成真实秒数；Qwen3-VL 则把按块切分导致的频谱偏置彻底修复为逐维交错的 \textbf{Interleaved M-RoPE}，用 \textbf{DeepStack} 把多层视觉细节注入 LLM 前三层，并改用显式文本时间戳精确对齐长视频。
+\end{cnbox}
+
+% ============================================================================
+\section{Appendix: Exam \& Homework Problem Breakdowns}
+% ============================================================================
+
+\begin{alertbox}{Midterm P1: Why MLA Fails with RMSNorm on $K$ or RoPE on Latent $c_t^{KV}$}
+\begin{enumerate}
+  \item \textbf{Per-Head RMSNorm $\tilde{k}_{j,i} = \RMSNorm(c_j^{KV}W_{UK}^i)\odot \gamma_i$ Breaks Absorption}: Associativity fails ($\RMSNorm(AB)\neq A\RMSNorm(B)$) because the denominator $\sigma(c_j^{KV}W_{UK}^i) = \sqrt{\frac{1}{d_h}\sum_{m=1}^{d_h}(c_j^{KV}(W_{UK}^i)_{:,m})^2 + \epsilon}$ non-linearly couples $c_j^{KV}$ with every column of $W_{UK}^i$. Inference must either dynamically recompute all keys (huge FLOPs) or cache $\tilde{k}_{j,i}$ ($2 n_h d_h$ elements/tok = MHA), collapsing memory savings!
+  \item \textbf{Direct RoPE on Latent $\tilde{c}_t^{KV} = c_t^{KV} R_t^{(d_c)}$ Breaks Relative Invariance}: Bilinear score becomes $c_t^Q R_t [W_{UQ}^i (W_{UK}^i)^\top] R_j^\top (c_j^{KV})^\top = c_t^Q (R_t M_i R_j^\top)(c_j^{KV})^\top$. For this to equal $M_i R_{t-j}$, dense $M_i$ would have to \textbf{commute} with every 2D rotation block (isotropic conformal blocks only). Arbitrary learned $M_i$ does NOT commute $\implies$ entangles absolute $t, j$ with content! Hence MLA uses \textbf{decoupled RoPE} ($k_t^R \in \mathbb{R}^{1\times d_r}$).
+\end{enumerate}
+\textbf{QK-Clip (Kimi K2)}: Stabilizes MLA without QK-Norm! Monitor $S_{\max}^{(l,h)}$; if $S_{\max}^{(l,h)} > \tau$ ($\tau=100$), set $\gamma = \sqrt{\tau / S_{\max}^{(l,h)}}$ and post-update rescale \textbf{ONLY head-specific} $W_{UQ}^{(l,h)} \leftarrow \gamma W_{UQ}^{(l,h)}$, $W_{UK}^{(l,h)} \leftarrow \gamma W_{UK}^{(l,h)}$ (NEVER shared $W_{DKV}$!). Scales logits by $\gamma^2$, zero inference change, preserves absorption!
+\end{alertbox}
+
+\begin{alertbox}{Midterm P2: MoE Capacity Dropping \& Switch Load-Balancing Loss}
+\begin{enumerate}
+  \item \textbf{Capacity Factor \& Token Dropping (Midterm P2a)}: Static expert buffer $C = \lceil (\frac{kT}{N}) \times \text{CF}\rceil$. Example ($N=8, T=1024, k=1, \text{CF}=1.25$, 60\% routed to Expert 1): $C = \lceil 128\times 1.25\rceil = 160$; Expert 1 receives $614$ tokens $\implies 614-160=\mathbf{454}$ dropped ($\mathbf{73.94\%}$). Dropped tokens skip FFN via residual ($x+0$). At \textbf{inference}, sequential small-batch decoding breaks static capacity averages and dropping corrupts downstream autoregressive states.
+  \item \textbf{Switch Aux Loss (Midterm P2b)}: $\mathcal{L}_{\text{aux}} = \alpha N \sum_{i=1}^N f_i P_i$, where $f_i = \frac{1}{T}\sum_t \mathbb{I}\{\argmax p(x_t)=i\}$ (actual dispatch fraction) and $P_i = \frac{1}{T}\sum_t p_i(x_t)$ (mean router probability).
+  \begin{itemize}
+    \item Why NOT $\sum f_i^2$? $f_i$ uses discrete $\argmax$ (piecewise-constant step function $\implies \nabla_{W_r} f_i = 0$ almost everywhere!).
+    \item Why NOT $\sum P_i^2$? Penalizes confident routing and ignores actual discrete hardware load skew.
+    \item Treating $f_i$ as stop-grad weight gives $\frac{\partial \mathcal{L}_{\text{aux}}}{\partial p_i(x_t)} = \frac{\alpha N}{T} f_i$. Minimum under uniform $f_i = P_i = 1/N$ is $\mathcal{L}_{\text{aux}}/\alpha = N \sum_{i=1}^N \frac{1}{N^2} = \mathbf{1.0}$.
+  \end{itemize}
+\end{enumerate}
+\end{alertbox}
+
+\begin{alertbox}{HW2 P1: SigLIP Pairwise Sigmoid Loss \& Both Sign Conventions}
+Normalized cosine similarity $s_{ij} = x_i^\top y_j$, scale $t>0$, bias $b$, labels $z_{ij} \in \{+1, -1\}$.
+\begin{itemize}
+  \item \textbf{SigLIP Paper Convention} ($\text{logit}_{ij} = t s_{ij} + b$):
+  \[
+    \mathcal{L}_{\text{paper}} = \frac{1}{|B|}\sum_{i,j}\log\!\big(1 + \exp(-z_{ij}(t s_{ij} + b))\big) \implies \frac{\partial \mathcal{L}_{\text{paper}}}{\partial s_{ij}} = -\frac{t z_{ij}}{|B|}\sigma\!\big(-z_{ij}(t s_{ij}+b)\big)
+  \]
+  At $|B| = 32{,}768$: $N_+ = 32{,}768$ positives vs.\ $N_- = |B|(|B|-1) = 32{,}768 \times 32{,}767$ negatives ($32{,}767:1$ imbalance!).
+  \begin{itemize}
+    \item If $b = 0, s_{ij}\approx 0, t = 10$: $\sigma(0)=\frac{1}{2}$, so total negative gradient norm $G_- = |B|(|B|-1)\frac{t}{2|B|} = \frac{32767\times 10}{2} = \mathbf{163{,}835}$ (or $37{,}724$ if $t=\log 10 \approx 2.30$) $\implies$ \textbf{negatives completely overwhelm positives!}
+    \item With \textbf{$b = -10$}: for negatives ($z_{ij}=-1$), $\sigma(t s_{ij} - 10) \le e^{t s_{ij} - 10}$; at init $s_{ij}\approx 0$, $G_- = \frac{32767 \times 10}{1+e^{10}} \approx \mathbf{14.88}$ (exponentially suppressed!).
+  \end{itemize}
+  \item \textbf{Literal HW2 Printed Formula Variant}: $\mathcal{L}_{\text{lit}} = -\frac{1}{|B|}\sum\log\frac{1}{1+\exp(z_{ij}(-ts_{ij}+b))}$ has $u_{ij} = z_{ij}(-ts_{ij}+b) \implies \frac{\partial \mathcal{L}_{\text{lit}}}{\partial s_{ij}} = -\frac{t z_{ij}}{|B|}\sigma(z_{ij}(b-ts_{ij}))$ (here $b=+10$ rather than $-10$ suppresses $z_{ij}=-1$). Always check that $u_{ij} \ll 0$ for negatives ($z_{ij}=-1, s_{ij}=0$)!
+\end{itemize}
+\end{alertbox}
+
+\begin{alertbox}{HW2 P2: LDM VAE Variance Mismatch, SNR Shift \& Shift/Scale Failure as $t \to 1$}
+For $z_t = \sqrt{\bar{\alpha}_t} z_0 + \sqrt{1-\bar{\alpha}_t}\epsilon$ with $\mathbb{E}[z_0]=0$, $\Cov(z_0,\epsilon)=0$, $\Var(z_0)=\sigma_0^2\neq 1$:
+\[
+  \Var(z_t) = \bar{\alpha}_t\sigma_0^2 + (1-\bar{\alpha}_t) = 1 + \bar{\alpha}_t(\sigma_0^2 - 1) \neq 1, \qquad \text{SNR}_{\text{actual}}(t) = \frac{\bar{\alpha}_t d\sigma_0^2}{(1-\bar{\alpha}_t)d} = \sigma_0^2 \frac{\bar{\alpha}_t}{1-\bar{\alpha}_t}
+\]
+Unnormalized high-variance latents retain strong signal even near terminal noise ($t\to 1$). In FLUX.1, omitting $\mu_{\text{shift}}=0.1159$ leaves residual drift $\Delta z_t = \sqrt{\bar{\alpha}_t}\, s\, (0.1159)$ at finite $\bar{\alpha}_t>0$ against zero-mean $\mathcal{N}(0,I)$, and omitting $+0.1159$ at the decoder shifts all raw latents by $-0.1159$, producing \textbf{global color/brightness shifts}.
+\end{alertbox}
+
+\end{document}
