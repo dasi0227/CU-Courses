@@ -149,7 +149,7 @@ Using the final kept instructions from Round 2, the analyst achieves **100/100 (
 | Round 2 | `check.json` | 99.0% (99/100) | True |
 | **Final Evaluation** | **`test.json`** | **100.0% (100/100)** | — |
 
-### Analysis of Learned Instructions
+### Analysis
 
 The loop accurately discovered all four non-obvious house-style conventions of the Harbour Equity Research desk without hardcoding any rules:
 
@@ -180,8 +180,6 @@ Additional Guidelines:
 - Express percent answers in percent units by multiplying the decimal result by 100; keep negative signs for declines and positive signs for increases.
 - Use the prior-period value as the denominator for percent change and the start-period value as the base for growth; ratios cancel any source scaling units.
 ```
-
-### Error Analysis
 
 On `test.json`, the final analyst made **zero mistakes (100/100 correct in `results.csv`)**. To still examine where the final instructions can slip, I inspected the single remaining mistake from Round 2 on `check.json` (where check accuracy was 99.0%, i.e., 99/100):
 
